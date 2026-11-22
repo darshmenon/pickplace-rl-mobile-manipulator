@@ -72,7 +72,7 @@ def ur3_fk(joint_angles: np.ndarray) -> np.ndarray:
 _GRIPPER_MIMIC_MULTIPLIERS = {
     'left_inner_knuckle_joint': 1.0,
     'left_inner_finger_joint': -1.0,
-    'right_outer_knuckle_joint': -1.0,
+    'right_outer_knuckle_joint': 1.0,
     'right_inner_knuckle_joint': 1.0,
     'right_inner_finger_joint': -1.0,
 }
