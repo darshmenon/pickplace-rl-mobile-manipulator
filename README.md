@@ -9,13 +9,14 @@
 
 > **Platform:** ROS2 Humble · Gazebo Harmonic · MuJoCo · Ubuntu 22.04 · CUDA
 
-A mobile manipulator that learns pick-and-place with **RL + a scripted pre-grasp routine**, plus a classical **whole-body controller (WBC)** that serves as a baseline and as a demonstrator for imitation. A differential-drive base carries a 6-DOF UR3 arm with a Robotiq 2F-85 gripper. **TQC** (Truncated Quantile Critics) learns the manipulation stages from dense reward shaping in Gazebo/ROS2. The same robot runs in MuJoCo for fast WBC rollouts, behaviour cloning, DAgger and residual RL.
+A mobile manipulator that learns pick-and-place with **RL + a scripted pre-grasp routine**, plus a classical **whole-body controller (WBC)** that serves as a baseline and as a demonstrator for imitation. A differential-drive base carries a 6-DOF UR3 arm with a Robotiq 2F-85 gripper. **TQC** (Truncated Quantile Critics) is trained with dense reward shaping through a Gazebo/ROS2 training path (`train_rl.py`), but the one evaluation saved with that run (`rl_models/evaluations.npz`, 785k steps) has mean reward -2391 and success 0.0, so no Gazebo-trained result is shown here. The same robot runs in MuJoCo, where the TQC clone and the DAgger policy are trained and evaluated (behaviour cloning, DAgger and residual RL, simulation only); a Gazebo transfer of those policies has not been shown.
 
 <p align="center">
   <img src="./images/mujoco_pick_place.gif" width="49%" alt="Whole-body controller pick and place in MuJoCo">
-  <img src="./images/gazebo_pickplace.gif" width="49%" alt="Whole-body controller picking and placing the cube in Gazebo">
+  <img src="./images/gazebo_pickplace.gif" width="49%" alt="Recorded Gazebo run of the whole-body controller attempting the pick and place">
 </p>
 <p align="center"><b>MuJoCo</b> &nbsp;·&nbsp; <b>Gazebo</b></p>
+<p align="center"><sub>Left: whole-body controller in MuJoCo (20/20 on seeds 100 to 119). Right: a recorded Gazebo run of the same controller. Real-pose pick success in Gazebo is not yet demonstrated, see <a href="#gazebo">Gazebo</a>.</sub></p>
 
 **Contents:** [Highlights](#highlights) · [Quick start](#quick-start) · [WBC and imitation](#whole-body-controller-and-imitation) · [Residual RL](#residual-rl-on-the-cloned-policy) · [Gazebo](#gazebo) · [RL system](#rl-system) · [Architecture](#architecture) · [Launch guide](#launch-guide) · [Training](#training)
 
@@ -101,8 +102,26 @@ One DAgger pass on the clone (3 rounds, 32 rollouts each on fresh seeds, WBC rel
 |---|---|---|---|
 | 5000 to 5199 | 184/200 | 194/200 | 13 to 0 |
 | 6000 to 6199 | 185/200 | 191/200 | 14 to 0 |
+| 7000 to 7199 | 183/200 | 192/200 | 15 to 0 |
 
-Overall success is within noise (sign test p about 0.05 and 0.29), since it breaks seeds the clone solved. Round 2 was picked after scoring two rounds on the first seed set; the second set was not used to choose. Rounds dip and recover (0.97, 0.67, 0.93 on 30 seeds), so every round is saved. Failure tables: `docs/failure_benchmark.md` (clone) and `docs/failure_benchmark_dagger.md`. The weights are in `rl_models/mujoco_dag2/tqc_dagger_2.zip`.
+Overall success is within noise (sign test p about 0.05 and 0.29), since it breaks seeds the clone solved. Round 2 was picked after scoring two rounds on the first seed set; the second set was not used to choose. Rounds dip and recover (0.97, 0.67, 0.93 on 30 seeds), so every round is saved. Failure tables: `docs/failure_benchmark.md` and `docs/failure_benchmark_dagger.md` (seeds 5000 to 5199, clone and DAgger), `docs/failure_benchmark_fresh_clone_6000.md` and `docs/failure_benchmark_fresh_dagger_6000.md` (6000 to 6199). The sign test p values (about 0.05 and 0.29) are exact McNemar tests recomputed from the failed seed lists in those files (0.0525 and 0.2863). The weights are in `src/pickplace_rl_mobile/rl_models/mujoco_dag2/tqc_dagger_2.zip`.
+
+**Fresh-seed check (7000 to 7199, not used to pick round 2).** MuJoCo only, simulation only, no hardware, and the policies have not been run in Gazebo. Both policies were scored with the same script on the same seeds:
+
+```bash
+cd src/pickplace_rl_mobile
+python3 -m pickplace_rl_mobile.failure_benchmark --clone rl_models/mujoco_ft_v3/tqc_bc.zip --seed-start 7000 --seeds 200
+python3 -m pickplace_rl_mobile.failure_benchmark --clone rl_models/mujoco_dag2/tqc_dagger_2.zip --seed-start 7000 --seeds 200
+```
+
+| | Clone (`mujoco_ft_v3/tqc_bc.zip`) | DAgger round 2 (`mujoco_dag2/tqc_dagger_2.zip`) |
+|---|---|---|
+| Success | 183/200 (0.915) | 192/200 (0.960) |
+| Mean steps on success | 124 | 115 |
+| Failures by furthest phase | 15 lift, 2 descend | 8 descend |
+| Failed seeds | 7008, 7013, 7014, 7041, 7048, 7067, 7076, 7086, 7092, 7109, 7115, 7126, 7165, 7177, 7185, 7194, 7199 | 7008, 7023, 7025, 7061, 7064, 7092, 7123, 7180 |
+
+Paired by seed, 15 seeds fail only for the clone, 6 only for DAgger, 2 for both and 177 for neither. McNemar exact test p = 0.078, Fisher exact test (unpaired) p = 0.097, so the gain on this set is not significant at 0.05. The lift failures going from 15 to 0 is the clearer effect, and DAgger trades them for descend failures. Per-run tables: `docs/failure_benchmark_fresh_clone_7000.md` and `docs/failure_benchmark_fresh_dagger_7000.md`. Training seeds were not varied, so this measures one trained policy per method on many evaluation seeds. The MuJoCo env used for the clone, DAgger and these evaluations runs with domain randomisation off and curriculum stage 0: the only variation between seeds is the cube start, 0.6 m +/- 3 cm in x and +/- 3 cm in y, so these scores say nothing about robustness to randomised size, friction, mass or noise. All 8 DAgger round 2 failures on 7000 to 7199 start the cube in the far corner of that range (x at least 0.612, |y| at least 0.018), and the same corner holds 5 of 6 and 7 of 9 failures on the other two sets (`scripts/seed_region_check.py`).
 
 ---
 
@@ -127,10 +146,13 @@ What the runs show: a longer critic warm-up made the collapse worse, and a slowe
 
 ## Gazebo
 
-`wbc_node` (launched with `wbc_pickplace.launch.py`) picks the cube, carries it and releases it at the target. It places the cube flat on the bin top next to the pick spot.
+`wbc_node` (launched with `wbc_pickplace.launch.py`) is meant to pick the cube, carry it and release it at the target; see the pick status below. It places the cube flat on the bin top next to the pick spot.
+
+> **Scope note.** The Gazebo demos here are the classical whole-body controller (`wbc_node`), not a learned policy. The TQC, clone and DAgger policies were trained and evaluated in MuJoCo only; they have not been transferred to Gazebo, and nothing in this repo has run on real hardware.
 
 - **Arm-only by default.** The stock wheels give no traction on this 63 kg robot (odometry drifts while the base stays put), so the node reaches with the arm alone (`fixed_base`) and the launch moves the cube to x = 0.5, inside arm reach.
 - **`drive:=true` drives up to the cube first, then picks.** Traction and grasping conflict under Featherstone: 0.5 kg wheels grasp but cannot drive, 15 kg wheels drive but the grasp fails, and wheel friction of 300 does not help. So the base is pushed by Gazebo's velocity-control plugin (`mobile_ur3_vel.urdf`) and stops within 2 mm of the pick spot, checked against the real base and cube poses. Details: [docs/gazebo_drive_traction.md](docs/gazebo_drive_traction.md).
+- **Gazebo pick status, open.** The whole-body controller has not been shown to pick and place the cube in Gazebo: its own lift counters disagreed with the real cube pose, so only the real pose counts. One bug found: the controller stopped reading the cube pose from the lift phase on, so it treated a lifted cube as dropped and opened the gripper. This is fixed in code but not yet re-run in Gazebo, so pick success is still not demonstrated. Finger pad friction (mu 2.0) set in the URDFs also never reached the simulator because the converted SDF had an empty friction block; it is now set on the finger links and checked in the converted SDF (`test/test_urdf_friction.py`). Reach runs with the cube moved to x = 0.40 and 0.45 were invalid, because the platform edge is at x = 0.41 and the cube ended on the floor in both. Simulation only.
 - **Recording.** A scene-only view is in `config/gui_clean.config` (`gz sim -g --gui-config`), and a side camera for verification is bridged as `/verify_cam`.
 
 ---
