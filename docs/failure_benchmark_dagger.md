@@ -1,8 +1,6 @@
 # DAgger iteration 2 failure benchmark (seeds 5000 to 5199)
 
-# Clone failure benchmark
-
-Clone on 200 held-out seeds (seeds 5000 to 5199).
+DAgger round 2 on 200 held-out seeds (seeds 5000 to 5199).
 
 - success: 194/200 = 0.970
 - mean steps on success: 118

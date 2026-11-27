@@ -9,6 +9,8 @@ table of failures by phase, so the next fix targets the stage that actually brea
 
 import argparse
 import collections
+import csv
+import os
 
 import torch
 import torch._dynamo  # noqa: F401  (must precede sb3 imports, see train_mujoco.py)
@@ -28,7 +30,8 @@ def run(clone_path, demos_path, seed_start, n_seeds, max_steps=400):
     clone = build_model(venv, load_demos(demos_path))
     clone.set_parameters(clone_path)
     actor = clone.policy.actor.eval()
-    env = PickPlaceEnvMuJoCo(enable_assist=False, whole_body=True, curriculum_stage=0, ee_site='pinch')
+    env = PickPlaceEnvMuJoCo(enable_assist=False, whole_body=True,
+                             curriculum_stage=0, ee_site='pinch')
     rows = []
     for s in range(seed_start, seed_start + n_seeds):
         obs, _ = env.reset(seed=s)
@@ -39,21 +42,31 @@ def run(clone_path, demos_path, seed_start, n_seeds, max_steps=400):
                 a = actor(torch.as_tensor(o), deterministic=True).numpy()
             obs, _, term, trunc, info = env.step(np.clip(a, -1.0, 1.0)[0])
             done, n = term or trunc, n + 1
-        rows.append(dict(seed=s, ok=bool(info.get('is_success')), phase=int(info.get('max_phase', 0)),
+        rows.append(dict(seed=s, ok=bool(info.get('is_success')), phase=int(info.get('max_phase', 0)),  # noqa: E501
                          steps=n, timeout=n >= max_steps))
     venv.close()
     return rows
 
 
-def report(rows):
+def write_per_seed(rows, path):
+    """One line per seed, so paired tests and region checks need no parsing of the report."""
+    with open(path, 'w', newline='') as f:
+        w = csv.writer(f)
+        w.writerow(['seed', 'success', 'furthest_phase', 'steps', 'timeout'])
+        for r in rows:
+            w.writerow([r['seed'], int(r['ok']), PHASES.get(r['phase'], r['phase']),
+                        r['steps'], int(r['timeout'])])
+
+
+def report(rows, label='Clone'):
     n = len(rows)
     ok = [r for r in rows if r['ok']]
     bad = [r for r in rows if not r['ok']]
     by_phase = collections.Counter(PHASES.get(r['phase'], str(r['phase'])) for r in bad)
-    lines = [f'Clone on {n} held-out seeds (seeds {rows[0]["seed"]} to {rows[-1]["seed"]}).', '',
+    lines = [f'{label} on {n} held-out seeds (seeds {rows[0]["seed"]} to {rows[-1]["seed"]}).', '',
              f'- success: {len(ok)}/{n} = {len(ok) / n:.3f}',
-             f'- mean steps on success: {np.mean([r["steps"] for r in ok]):.0f}' if ok else '- no successes',
-             f'- failures that hit the step limit: {sum(r["timeout"] for r in bad)}/{len(bad)}', '',
+             f'- mean steps on success: {np.mean([r["steps"] for r in ok]):.0f}' if ok else '- no successes',  # noqa: E501
+             f'- failures that hit the step limit: {sum(r["timeout"] for r in bad)}/{len(bad)}', '',  # noqa: E501
              '| Furthest phase reached on failure | Failures |', '|---|---|']
     lines += [f'| {k} | {v} |' for k, v in sorted(by_phase.items(), key=lambda kv: -kv[1])]
     if bad:
@@ -68,12 +81,18 @@ def main():
     p.add_argument('--seeds', type=int, default=200)
     p.add_argument('--seed-start', type=int, default=5000)
     p.add_argument('--out', default=None, help='write the table to this markdown file')
+    p.add_argument('--label', default=None, help='policy name in the report (default the file)')
+    p.add_argument('--per-seed', default=None, help='write one CSV row per seed')
     args = p.parse_args()
-    text = report(run(args.clone, args.stats_demos, args.seed_start, args.seeds))
+    rows = run(args.clone, args.stats_demos, args.seed_start, args.seeds)
+    if args.per_seed:
+        write_per_seed(rows, args.per_seed)
+    label = args.label or os.path.basename(args.clone)
+    text = report(rows, label)
     print(text)
     if args.out:
         with open(args.out, 'w') as f:
-            f.write('# Clone failure benchmark\n\n' + text + '\n')
+            f.write(f'# Failure benchmark of {label}\n\n{text}\n')
 
 
 if __name__ == '__main__':
