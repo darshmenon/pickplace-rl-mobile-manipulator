@@ -38,7 +38,7 @@ class ResidualVecEnv(VecEnvWrapper):
 
     def _base(self, obs):
         with torch.no_grad():
-            return self.base_actor(torch.as_tensor(obs, dtype=torch.float32), deterministic=True).numpy()
+            return self.base_actor(torch.as_tensor(obs, dtype=torch.float32), deterministic=True).numpy()  # noqa: E501
 
     def reset(self):
         self._obs = self.venv.reset()
@@ -58,7 +58,8 @@ class ResidualVecEnv(VecEnvWrapper):
 
 
 def evaluate(model, base_actor, venv, scale, seeds, max_steps=400):
-    env = PickPlaceEnvMuJoCo(enable_assist=False, whole_body=True, curriculum_stage=0, ee_site='pinch')
+    env = PickPlaceEnvMuJoCo(enable_assist=False, whole_body=True,
+                             curriculum_stage=0, ee_site='pinch')
     ok, phases, steps = 0, [], []
     for s in seeds:
         obs, _ = env.reset(seed=int(s))
@@ -77,10 +78,11 @@ def evaluate(model, base_actor, venv, scale, seeds, max_steps=400):
 
 
 class EvalSave(BaseCallback):
-    def __init__(self, base_actor, venv, scale, save_dir, every, seeds, actor_delay=0, actor_lr=None, actor_every=1,
+    def __init__(self, base_actor, venv, scale, save_dir, every, seeds, actor_delay=0, actor_lr=None, actor_every=1,  # noqa: E501
                  clone_sr=None):
         super().__init__()
-        self.clone_sr = clone_sr  # clone success on the same seeds, so every eval line shows the gap
+        # clone success on the same seeds, so every eval line shows the gap
+        self.clone_sr = clone_sr
         self.actor_lr, self.actor_every, self._n = actor_lr, max(actor_every, 1), 0
         self.actor_delay, self._actor_on = actor_delay, actor_delay <= 0
         self.base_actor, self.venv, self.scale = base_actor, venv, scale
@@ -98,7 +100,7 @@ class EvalSave(BaseCallback):
             self.model.actor.optimizer.step = lambda *a, **k: None
 
     def _throttle_actor(self):
-        """Slow actor updates: its own learning rate (SB3 resets the shared one) and one step per N calls."""
+        """Slow actor updates: its own learning rate (SB3 resets the shared one) and one step per N calls."""  # noqa: E501
         opt = self.model.actor.optimizer
         opt.__dict__.pop('step', None)
         if self.actor_lr is None and self.actor_every <= 1:
@@ -125,13 +127,15 @@ class EvalSave(BaseCallback):
         self._last = self.num_timesteps
         sr, ph, st = evaluate(self.model, self.base_actor, self.venv, self.scale, self.seeds)
         gap = '' if self.clone_sr is None else f' gap_vs_clone={sr - self.clone_sr:+.2f}'
-        print(f'[{self.num_timesteps}] eval success={sr:.2f} max_phase={ph:.2f} steps={st:.0f}{gap}', flush=True)
+        print(f'[{self.num_timesteps}] eval success={sr:.2f} max_phase={ph:.2f} steps={st:.0f}{gap}', flush=True)  # noqa: E501
         if self.clone_sr is not None and sr < self.clone_sr - 0.15:
-            print(f'[{self.num_timesteps}] WARNING residual is {self.clone_sr - sr:.2f} below the clone, '
+            print(f'[{self.num_timesteps}] WARNING residual is {self.clone_sr - sr:.2f} below the clone, '  # noqa: E501
                   'possible collapse', flush=True)
         self.model.save(os.path.join(self.save_dir, 'res_latest'))
-        self.model.save_replay_buffer(os.path.join(self.save_dir, 'res_replay'))  # lets --resume continue after a kill
-        self.model.save(os.path.join(self.save_dir, f'res_{self.num_timesteps}'))  # pick on held-out seeds later
+        # lets --resume continue after a kill
+        self.model.save_replay_buffer(os.path.join(self.save_dir, 'res_replay'))
+        # pick on held-out seeds later
+        self.model.save(os.path.join(self.save_dir, f'res_{self.num_timesteps}'))
         if sr > self.best:  # strict, so a tie never overwrites an earlier snapshot
             self.best = sr
             self.model.save(os.path.join(self.save_dir, 'res_best'))
@@ -142,24 +146,29 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument('--clone', default='rl_models/mujoco_ft_v3/tqc_bc.zip')
     p.add_argument('--stats-demos', default='demos/wbc_pinch_v3.npz',
-                   help='demos whose statistics fix the obs normalisation the clone was trained with')
+                   help='demos whose statistics fix the obs normalisation the clone was trained with')  # noqa: E501
     p.add_argument('--save-dir', default='rl_models/mujoco_res')
     p.add_argument('--steps', type=int, default=60_000)
     p.add_argument('--scale', type=float, default=0.1, help='residual action scale')
-    p.add_argument('--res-penalty', type=float, default=0.0, help='reward cost on the mean squared residual action')
+    p.add_argument('--res-penalty', type=float, default=0.0,
+                   help='reward cost on the mean squared residual action')
     p.add_argument('--seed-start', type=int, default=1000, help='first evaluation seed')
-    p.add_argument('--resume', action='store_true', help='continue from res_latest and res_replay in --save-dir')
+    p.add_argument('--resume', action='store_true',
+                   help='continue from res_latest and res_replay in --save-dir')
     p.add_argument('--n-envs', type=int, default=3)
     p.add_argument('--eval-every', type=int, default=5_000)
-    p.add_argument('--eval-seeds', type=int, default=50, help='seeds per eval; 50 keeps seed luck out of checkpoint selection')
+    p.add_argument('--eval-seeds', type=int, default=50,
+                   help='seeds per eval; 50 keeps seed luck out of checkpoint selection')
     p.add_argument('--lr', type=float, default=1e-4)
     p.add_argument('--learning-starts', type=int, default=2_000)
     p.add_argument('--actor-delay', type=int, default=0,
                    help='steps to keep the residual actor frozen while the critic warms up')
-    p.add_argument('--actor-lr', type=float, default=None, help='separate (lower) learning rate for the actor')
-    p.add_argument('--actor-every', type=int, default=1, help='update the actor once per N gradient steps')
+    p.add_argument('--actor-lr', type=float, default=None,
+                   help='separate (lower) learning rate for the actor')
+    p.add_argument('--actor-every', type=int, default=1,
+                   help='update the actor once per N gradient steps')
     p.add_argument('--residual', default=None,
-                   help='saved residual model to score against the clone on the same seeds, then exit')
+                   help='saved residual model to score against the clone on the same seeds, then exit')  # noqa: E501
     args = p.parse_args()
     os.makedirs(args.save_dir, exist_ok=True)
     seeds = list(range(args.seed_start, args.seed_start + args.eval_seeds))
@@ -179,14 +188,15 @@ def main():
     rvenv = ResidualVecEnv(venv, base_actor, args.scale, args.res_penalty)
     latest = os.path.join(args.save_dir, 'res_latest.zip')
     replay = os.path.join(args.save_dir, 'res_replay.pkl')
-    resuming = args.resume and os.path.exists(latest) and os.path.exists(replay)  # an empty buffer can't train
+    resuming = args.resume and os.path.exists(
+        latest) and os.path.exists(replay)  # an empty buffer can't train
     if resuming:
         model = TQC.load(latest, env=rvenv, device='cpu')
         model.load_replay_buffer(replay)
         print(f'resuming at {model.num_timesteps} steps', flush=True)
     else:
-        model = TQC('MlpPolicy', rvenv, learning_starts=args.learning_starts, batch_size=256, gradient_steps=1,
-                    buffer_size=max(args.steps, 100_000), ent_coef='auto_0.005', learning_rate=args.lr,
+        model = TQC('MlpPolicy', rvenv, learning_starts=args.learning_starts, batch_size=256, gradient_steps=1,  # noqa: E501
+                    buffer_size=max(args.steps, 100_000), ent_coef='auto_0.005', learning_rate=args.lr,  # noqa: E501
                     device='cpu', verbose=0, policy_kwargs=dict(net_arch=[256, 256]))
     if not resuming:
         with torch.no_grad():  # start from "no correction": the residual head outputs ~0
@@ -195,12 +205,14 @@ def main():
     if args.residual:
         model.set_parameters(args.residual)
         sr, ph, st = evaluate(model, base_actor, venv, args.scale, seeds)
-        print(f'clone + {args.residual} eval success={sr:.2f} max_phase={ph:.2f} steps={st:.0f}', flush=True)
+        print(
+            f'clone + {args.residual} eval success={sr:.2f} max_phase={ph:.2f} steps={st:.0f}', flush=True)  # noqa: E501
         venv.close()
         return
     if not resuming:
         sr, ph, st = evaluate(model, base_actor, venv, args.scale, seeds)
-        print(f'clone + untrained residual eval success={sr:.2f} max_phase={ph:.2f} steps={st:.0f}', flush=True)
+        print(
+            f'clone + untrained residual eval success={sr:.2f} max_phase={ph:.2f} steps={st:.0f}', flush=True)  # noqa: E501
 
     cb = EvalSave(base_actor, venv, args.scale, args.save_dir, args.eval_every, seeds,
                   args.actor_delay, args.actor_lr, args.actor_every, clone_sr=clone_sr)

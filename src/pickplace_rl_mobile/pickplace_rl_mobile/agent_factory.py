@@ -25,11 +25,11 @@ import yaml
 # see the matching guard at the top of train_rl.py.
 torch.optim.Adam(torch.nn.Linear(1, 1).parameters())
 
-from sb3_contrib import TQC, RecurrentPPO
-from stable_baselines3 import PPO, SAC
-from stable_baselines3.common.torch_layers import BaseFeaturesExtractor
+from sb3_contrib import TQC, RecurrentPPO  # noqa: E402
+from stable_baselines3 import PPO, SAC  # noqa: E402
+from stable_baselines3.common.torch_layers import BaseFeaturesExtractor  # noqa: E402
 
-from pickplace_rl_mobile.crossq import CrossQ, CrossQPolicy
+from pickplace_rl_mobile.crossq import CrossQ, CrossQPolicy  # noqa: E402
 
 ALGOS = ('tqc', 'sac', 'crossq', 'ppo', 'ppo_lstm')
 POLICY_ARCHS = ('mlp', 'transformer')
@@ -228,15 +228,15 @@ def linear_schedule(initial_value: float, final_value: float = 0.0):
 
 
 def create_model(algo: str, env, policy_arch: str = 'mlp', tensorboard_log=None,
-                  device='auto', verbose=1, hparam_overrides: dict = None, net_arch=None,
-                  lr_schedule: str = 'constant'):
+                 device='auto', verbose=1, hparam_overrides: dict = None, net_arch=None,
+                 lr_schedule: str = 'constant'):
     if algo not in _ALGO_CLASSES:
         raise ValueError(f"Unknown algo '{algo}', expected one of {ALGOS}")
     if lr_schedule not in LR_SCHEDULES:
         raise ValueError(f"Unknown lr_schedule '{lr_schedule}', expected one of {LR_SCHEDULES}")
     algo_cls = _ALGO_CLASSES[algo]
     policy_kwargs = (policy_kwargs_for(policy_arch, net_arch=net_arch) if net_arch is not None
-                      else policy_kwargs_for(policy_arch))
+                     else policy_kwargs_for(policy_arch))
     if algo == 'crossq':
         # CrossQ paper recommends Adam beta1=0.5 (vs PyTorch's default 0.9)
         # for stability without a target network.

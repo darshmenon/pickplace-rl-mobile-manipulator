@@ -62,7 +62,7 @@ def _skew(v):
 class WholeBodyController:
     def __init__(self, env: PickPlaceEnvMuJoCo, ee_site='pinch',
                  base_weight=2.0, arm_weight=0.02, damping=1e-3, lock_base_fine=False,
-                 q_nom=None, use_external=False, grav_ff=_GRAV_FF, grasp_tol=0.02, descend_tol=0.012):
+                 q_nom=None, use_external=False, grav_ff=_GRAV_FF, grasp_tol=0.02, descend_tol=0.012):  # noqa: E501
         # use_external=False sends everything through the normalised 9-D action,
         # so recorded demos are exactly reproducible by a policy
         self.env = env
@@ -135,11 +135,11 @@ class WholeBodyController:
         env, d = self.env, self.data
         phase = env.current_phase
         obj = env.real_object_pos
-        flange = d.site_xpos[self.flange_id]
-        pinch = d.site_xpos[self.pinch_id]
+        flange = d.site_xpos[self.flange_id]  # noqa: F841
+        pinch = d.site_xpos[self.pinch_id]  # noqa: F841
         ee = d.site_xpos[self.site_id]
         bx, by, bth = env.base_pose
-        heading = np.array([np.cos(bth), np.sin(bth), 0.0])
+        heading = np.array([np.cos(bth), np.sin(bth), 0.0])  # noqa: F841
 
         grip = -1.0
         if self.stage == 'raise' and phase in (1, 2):
@@ -164,10 +164,12 @@ class WholeBodyController:
             if self.stage == 'advance':
                 xy_err = np.linalg.norm((tgt - ee)[:2])
                 # latch the descent once XY is within finger clearance (hysteresis)
-                self._descend = xy_err < self.descend_tol or (self._descend and xy_err < 2.5 * self.descend_tol)
+                self._descend = xy_err < self.descend_tol or (
+                    self._descend and xy_err < 2.5 * self.descend_tol)
                 if not self._descend:
                     # a real arm sags while XY settles, so pin Z at the hover height
-                    tgt[2] = obj[2] + _GRASP_Z_OFFSET + _HOVER_HEIGHT if self.lock_base_fine else ee[2]
+                    tgt[2] = obj[2] + _GRASP_Z_OFFSET + \
+                        _HOVER_HEIGHT if self.lock_base_fine else ee[2]
             if self.stage == 'hover':
                 tgt = tgt + np.array([0.0, 0.0, _HOVER_HEIGHT])
                 if np.linalg.norm(tgt - ee) < (0.015 if self.lock_base_fine else 0.04):
@@ -203,7 +205,7 @@ class WholeBodyController:
         fine = self.stage == 'advance' and phase in (1, 2)
         qd = self._solve(np.clip(pos_err, -0.3, 0.3), axis_des,
                          gain_p=6.0 if fine else 3.0, posture_gain=0.0 if fine else 0.2,
-                         base_locked=(fine and self.lock_base_fine and np.linalg.norm(pos_err[:2]) < 0.03
+                         base_locked=(fine and self.lock_base_fine and np.linalg.norm(pos_err[:2]) < 0.03  # noqa: E501
                                       and np.hypot(ee[0] - bx, ee[1] - by) < 0.45))
         if phase in (4, 5):
             # carrying the cube the arm alone runs out of reach (and torque): turn

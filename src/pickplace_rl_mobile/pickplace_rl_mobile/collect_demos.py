@@ -46,8 +46,12 @@ def _collect(args):
             execd[7:] += rng.normal(0, 5 * noise, 2)
             execd = np.clip(execd, -1, 1).astype(np.float32)
             nxt, r, term, trunc, info = env.step(execd)
-            ep['obs'].append(obs); ep['act_clean'].append(clean); ep['act_exec'].append(execd)
-            ep['rew'].append(r); ep['next_obs'].append(nxt); ep['done'].append(float(term))
+            ep['obs'].append(obs)
+            ep['act_clean'].append(clean)
+            ep['act_exec'].append(execd)
+            ep['rew'].append(r)
+            ep['next_obs'].append(nxt)
+            ep['done'].append(float(term))
             ep['ep'].append(int(seed))
             obs = nxt
             done = term or trunc

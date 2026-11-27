@@ -18,7 +18,7 @@ from geometry_msgs.msg import Twist, PoseStamped
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 from builtin_interfaces.msg import Duration
 from nav_msgs.msg import Odometry
-from std_msgs.msg import Float64, String
+from std_msgs.msg import String
 from control_msgs.action import GripperCommand
 from rclpy.action import ActionClient
 import json
@@ -155,9 +155,9 @@ class ManipRLNode(Node):
 
         # --- Publishers ---
         self.cmd_vel_pub = self.create_publisher(Twist, '/cmd_vel', 10)
-        self._arm_pub = self.create_publisher(JointTrajectory, '/arm_controller/joint_trajectory', 10)
+        self._arm_pub = self.create_publisher(
+            JointTrajectory, '/arm_controller/joint_trajectory', 10)
         self._grp_client = ActionClient(self, GripperCommand, '/gripper_controller/gripper_cmd')
-        
 
         # --- Subscribers ---
         self.joint_sub = self.create_subscription(
@@ -229,7 +229,7 @@ class ManipRLNode(Node):
         ]
         vecnorm_path = next((path for path in vecnorm_candidates if os.path.exists(path)), None)
         if vecnorm_path is None:
-            self.get_logger().warn('VecNormalize stats not found; using raw observations for inference')
+            self.get_logger().warn('VecNormalize stats not found; using raw observations for inference')  # noqa: E501
             return
 
         try:
@@ -280,10 +280,14 @@ class ManipRLNode(Node):
             self.joint_velocities[idx] = float(self._joint_state_velocity_map.get(joint_name, 0.0))
         self.joint_positions[6] = float(self._joint_state_position_map.get('finger_joint', 0.0))
         self.joint_velocities[6] = float(self._joint_state_velocity_map.get('finger_joint', 0.0))
-        self.joint_positions[7] = float(self._joint_state_position_map.get('left_wheel_joint', 0.0))
-        self.joint_positions[8] = float(self._joint_state_position_map.get('right_wheel_joint', 0.0))
-        self.joint_velocities[7] = float(self._joint_state_velocity_map.get('left_wheel_joint', 0.0))
-        self.joint_velocities[8] = float(self._joint_state_velocity_map.get('right_wheel_joint', 0.0))
+        self.joint_positions[7] = float(
+            self._joint_state_position_map.get('left_wheel_joint', 0.0))
+        self.joint_positions[8] = float(
+            self._joint_state_position_map.get('right_wheel_joint', 0.0))
+        self.joint_velocities[7] = float(
+            self._joint_state_velocity_map.get('left_wheel_joint', 0.0))
+        self.joint_velocities[8] = float(
+            self._joint_state_velocity_map.get('right_wheel_joint', 0.0))
 
     def odom_callback(self, msg):
         """Update base pose from odometry."""
@@ -385,14 +389,14 @@ class ManipRLNode(Node):
         msg.joint_names = _ARM_JOINT_NAMES[:4]
         pt = JointTrajectoryPoint()
         desired = [0.0, -1.7, 2.0, -1.0]
-        
+
         target_positions = []
         for idx, target in enumerate(desired):
             err = self._joint_error(idx, target)
             vel = np.clip(err * 2.0, -0.4, 0.4) if abs(err) > 0.05 else 0.0
             # dt is roughly 1/inference_rate, let's use 0.05
             target_positions.append(float(self.joint_positions[idx] + vel * 0.05))
-            
+
         pt.positions = target_positions
         ns = max(int(0.05 * 1e9), 1)
         pt.time_from_start = Duration(sec=ns // 1_000_000_000, nanosec=ns % 1_000_000_000)

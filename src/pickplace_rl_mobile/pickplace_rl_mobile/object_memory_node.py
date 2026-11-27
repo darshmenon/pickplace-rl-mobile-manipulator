@@ -34,7 +34,7 @@ class ObjectMemoryNode(Node):
 
         self.create_subscription(String, '/vla/world_state', self._world_cb, 10)
 
-        self.map_pub     = self.create_publisher(String, '/vla/object_map',     10)
+        self.map_pub = self.create_publisher(String, '/vla/object_map',     10)
         self.summary_pub = self.create_publisher(String, '/vla/object_summary', 10)
 
         self.create_service(Trigger, '/vla/query_object_map', self._query_cb)
@@ -73,7 +73,7 @@ class ObjectMemoryNode(Node):
                 }
 
     def _decay_pass(self):
-        now   = time.time()
+        now = time.time()
         stale = [k for k, v in self._map.items() if now - v['last_seen'] > self._decay]
         for k in stale:
             self.get_logger().debug(f'Evicting stale object: {k}')
@@ -81,13 +81,13 @@ class ObjectMemoryNode(Node):
 
     # ------------------------------------------------------------------
     def _publish(self):
-        msg      = String()
+        msg = String()
         msg.data = json.dumps(self._map)
         self.map_pub.publish(msg)
 
-        summary  = {'count': len(self._map), 'objects': list(self._map.keys())}
-        sm       = String()
-        sm.data  = json.dumps(summary)
+        summary = {'count': len(self._map), 'objects': list(self._map.keys())}
+        sm = String()
+        sm.data = json.dumps(summary)
         self.summary_pub.publish(sm)
 
     def _query_cb(self, request, response):

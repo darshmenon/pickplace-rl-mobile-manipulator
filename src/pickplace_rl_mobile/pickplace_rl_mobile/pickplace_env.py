@@ -88,10 +88,12 @@ class PickPlaceEnv(PickPlaceEnvBase):
         self.cmd_vel_pub = self.node.create_publisher(Twist, 'cmd_vel', 10)
 
         # Arm publisher
-        self._arm_pub = self.node.create_publisher(JointTrajectory, 'arm_controller/joint_trajectory', 10)
+        self._arm_pub = self.node.create_publisher(
+            JointTrajectory, 'arm_controller/joint_trajectory', 10)
 
         # Gripper action client
-        self._grp_client = ActionClient(self.node, GripperCommand, 'gripper_controller/gripper_cmd')
+        self._grp_client = ActionClient(self.node, GripperCommand,
+                                        'gripper_controller/gripper_cmd')
 
         self._arm_joint_names = [
             'shoulder_pan_joint',
@@ -143,7 +145,7 @@ class PickPlaceEnv(PickPlaceEnvBase):
                             in_pickup = True
                             in_position = False
                             x = y = z = None
-                        elif in_pickup and stripped.startswith('name:') and 'pickup_object' not in line:
+                        elif in_pickup and stripped.startswith('name:') and 'pickup_object' not in line:  # noqa: E501
                             break  # moved past the pickup_object pose block
                         if in_pickup:
                             if stripped == 'position {':
@@ -178,9 +180,11 @@ class PickPlaceEnv(PickPlaceEnvBase):
             name: float(vel) for name, vel in zip(msg.name, msg.velocity)
         }
         if n >= 7:
-            self.joint_positions = np.array(msg.position[:9] if n >= 9 else list(msg.position) + [0.0] * (9 - n))
-            self.joint_velocities = np.array(msg.velocity[:9] if len(msg.velocity) >= 9 else
-                                             list(msg.velocity) + [0.0] * (9 - len(msg.velocity))) \
+            self.joint_positions = np.array(
+                msg.position[:9] if n >= 9 else list(msg.position) + [0.0] * (9 - n))
+            self.joint_velocities = np.array(
+                msg.velocity[:9] if len(msg.velocity) >= 9 else
+                list(msg.velocity) + [0.0] * (9 - len(msg.velocity))) \
                 if len(msg.velocity) >= 7 else np.zeros(9)
             self._joint_states_received = True
 
@@ -245,7 +249,7 @@ class PickPlaceEnv(PickPlaceEnvBase):
 
     def _spawn_object(self, x, y, z):
         """Move the Gazebo pickup_object to (x, y, z) via gz service."""
-        req = f'name: "pickup_object" position: {{x: {x:.4f}, y: {y:.4f}, z: {z:.4f}}} orientation: {{w: 1}}'
+        req = f'name: "pickup_object" position: {{x: {x:.4f}, y: {y:.4f}, z: {z:.4f}}} orientation: {{w: 1}}'  # noqa: E501
         env = os.environ.copy()
         if self.gz_partition:
             env['GZ_PARTITION'] = self.gz_partition
@@ -259,7 +263,8 @@ class PickPlaceEnv(PickPlaceEnvBase):
     def _respawn_object_randomized(self, x, y, z):
         """Delete and recreate pickup_object with randomized color, mass, size, friction.
 
-        Falls back to set_pose if the randomizer has no episode params (e.g. randomization disabled).
+        Falls back to set_pose if the randomizer has no episode params (e.g. randomization
+        disabled).
         Writes a temp SDF file so the SDF string doesn't have to be shell-escaped.
         """
         if self.randomizer is None:

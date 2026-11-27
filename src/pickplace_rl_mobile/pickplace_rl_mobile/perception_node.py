@@ -13,9 +13,8 @@ from rclpy.node import Node
 from sensor_msgs.msg import Image, CameraInfo
 from geometry_msgs.msg import PoseStamped
 from visualization_msgs.msg import Marker
-from std_msgs.msg import Header, ColorRGBA
+from std_msgs.msg import ColorRGBA
 from builtin_interfaces.msg import Duration
-import struct
 
 
 class PerceptionNode(Node):
@@ -82,7 +81,7 @@ class PerceptionNode(Node):
         rate = self.get_parameter('publish_rate').value
         self.timer = self.create_timer(1.0 / rate, self.process_frame)
 
-        self.get_logger().info('Perception node initialized - detecting red objects via HSV segmentation')
+        self.get_logger().info('Perception node initialized - detecting red objects via HSV segmentation')  # noqa: E501
 
     def camera_info_callback(self, msg):
         """Update camera intrinsics from CameraInfo message."""

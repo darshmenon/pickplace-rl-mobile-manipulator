@@ -1,6 +1,6 @@
 import os
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction, TimerAction
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction, TimerAction  # noqa: E501
 from launch.substitutions import LaunchConfiguration
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch_ros.actions import Node
@@ -38,7 +38,7 @@ def generate_launch_description():
             os.path.join(pkg_dir, 'launch', 'gazebo.launch.py')
         ])
     )
-    
+
     # Delay RL node until Gazebo starts + robot spawns (8s) + bridge settles
     delayed_rl_train_node = TimerAction(
         period=20.0,

@@ -46,7 +46,8 @@ class DriveTo(Node):
         err = self.target - self.x
         cmd = Twist()
         if abs(err) > self.tol and (err > 0 or self.allow_reverse):
-            cmd.linear.x = drive_speed(err, self.speed, self.tol, self.min_speed, self.allow_reverse)
+            cmd.linear.x = drive_speed(err, self.speed, self.tol,
+                                       self.min_speed, self.allow_reverse)
         else:
             self.stopped += 1
             if self.stopped == 1:
@@ -61,7 +62,8 @@ def main():
     p.add_argument('--x', type=float, default=0.78, help='odom x to stop at')
     p.add_argument('--speed', type=float, default=0.3)
     p.add_argument('--tol', type=float, default=0.01)
-    p.add_argument('--allow-reverse', action='store_true', help='also drive backwards to reach --x (return to start)')
+    p.add_argument('--allow-reverse', action='store_true',
+                   help='also drive backwards to reach --x (return to start)')
     p.add_argument('--min-speed', type=float, default=0.08, help='creep speed near the target')
     args, _ = p.parse_known_args()
     rclpy.init()

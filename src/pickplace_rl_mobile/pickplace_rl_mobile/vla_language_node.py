@@ -13,9 +13,10 @@ from std_srvs.srv import Trigger
 
 # Fallback vocabulary
 ACTIONS = ['pick', 'grab', 'grasp', 'place', 'put', 'move', 'transfer', 'sort', 'stack', 'clear']
-COLORS  = ['red', 'blue', 'green', 'yellow', 'orange', 'white', 'black', 'purple', 'pink']
+COLORS = ['red', 'blue', 'green', 'yellow', 'orange', 'white', 'black', 'purple', 'pink']
 OBJECTS = ['cube', 'box', 'ball', 'cylinder', 'block', 'object', 'item', 'bottle', 'cup', 'mug']
-PLACES  = ['tray', 'bin', 'basket', 'table', 'shelf', 'box', 'container', 'drop zone', 'left', 'right']
+PLACES = ['tray', 'bin', 'basket', 'table', 'shelf',
+          'box', 'container', 'drop zone', 'left', 'right']
 
 # Mutable container avoids global-reassignment false positives from static analysers
 _LLM: dict = {'model': None, 'tokenizer': None, 'active': False}
@@ -23,7 +24,7 @@ _LLM: dict = {'model': None, 'tokenizer': None, 'active': False}
 _SYSTEM_PROMPT = (
     "You are a robotics instruction parser. "
     "Given a natural language instruction, output ONLY a valid JSON object with these exact keys: "
-    "action (string), color (string or null), object (string), destination (string), confidence (float 0-1). "
+    "action (string), color (string or null), object (string), destination (string), confidence (float 0-1). "  # noqa: E501
     "No explanation. No markdown. Just the JSON object."
 )
 
@@ -50,7 +51,7 @@ def _parse_with_llm(text: str) -> dict | None:
     if not _LLM['active']:
         return None
     tokenizer = _LLM['tokenizer']
-    model     = _LLM['model']
+    model = _LLM['model']
     try:
         import torch
         messages = [
@@ -87,9 +88,9 @@ def _parse_with_llm(text: str) -> dict | None:
 def _parse_regex(text: str) -> dict:
     text_lower = text.lower()
     action = next((a for a in ACTIONS if a in text_lower), None)
-    color  = next((c for c in COLORS  if c in text_lower), None)
-    obj    = next((o for o in OBJECTS  if o in text_lower), None)
-    place  = next((p for p in PLACES   if p in text_lower), None)
+    color = next((c for c in COLORS if c in text_lower), None)
+    obj = next((o for o in OBJECTS if o in text_lower), None)
+    place = next((p for p in PLACES if p in text_lower), None)
 
     transfer_match = re.search(
         r'(pick|grab|grasp)\s+(?:the\s+)?(\w+)\s+(?:and\s+)?(?:place|put|transfer)'
@@ -142,8 +143,9 @@ class VLALanguageNode(Node):
             self.get_logger().info('LLM disabled by parameter. Using regex parser.')
 
         self.srv = self.create_service(Trigger, '/vla/parse_instruction', self._parse_cb)
-        self.text_sub = self.create_subscription(String, '/vla_instruction', self._instruction_cb, 10)
-        self.cmd_pub  = self.create_publisher(String, '/vla/structured_command', 10)
+        self.text_sub = self.create_subscription(
+            String, '/vla_instruction', self._instruction_cb, 10)
+        self.cmd_pub = self.create_publisher(String, '/vla/structured_command', 10)
 
         self.last_text = ''
         self.get_logger().info('VLA Language Node ready. Publish to /vla_instruction to start.')

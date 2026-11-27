@@ -12,7 +12,7 @@ to improve policy robustness and sim-to-real transferability:
 
 import numpy as np
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Tuple
 
 
@@ -261,7 +261,8 @@ class DomainRandomizer:
         else:
             return noisy_obs
 
-        noisy_obs[base_slice.start:base_slice.start + 2] += self.rng.normal(0, cfg.odom_pos_noise_std, 2)
+        noisy_obs[base_slice.start:base_slice.start +
+                  2] += self.rng.normal(0, cfg.odom_pos_noise_std, 2)
         noisy_obs[base_slice.stop - 1] += self.rng.normal(0, cfg.odom_theta_noise_std)
 
         return noisy_obs

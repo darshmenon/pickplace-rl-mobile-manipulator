@@ -48,11 +48,11 @@ except ImportError:
     NAV2_AVAILABLE = False
 
 # How close the base needs to be before we attempt a pick (metres, in map frame)
-PICK_RADIUS   = 0.7
+PICK_RADIUS = 0.7
 # Stand this far from the object so the arm can reach it
 APPROACH_DIST = 0.5
 # TF lookup timeout (seconds)
-TF_TIMEOUT    = 0.5
+TF_TIMEOUT = 0.5
 
 
 class NavigateAndPickNode(Node):
@@ -61,9 +61,9 @@ class NavigateAndPickNode(Node):
 
         self.cb_group = ReentrantCallbackGroup()
 
-        self._object_map: dict        = {}
+        self._object_map: dict = {}
         self._pending:    dict | None = None
-        self._nav_active: bool        = False
+        self._nav_active: bool = False
 
         self.create_subscription(String, '/vla/object_map',    self._map_cb,      10)
         self.create_subscription(String, '/vla/task_feedback', self._feedback_cb, 10)
@@ -75,7 +75,7 @@ class NavigateAndPickNode(Node):
 
         # TF2 buffer for camera_link → map transforms
         if TF2_AVAILABLE:
-            self._tf_buffer   = Buffer()
+            self._tf_buffer = Buffer()
             self._tf_listener = TransformListener(self._tf_buffer, self)
         else:
             self._tf_buffer = None
@@ -115,7 +115,7 @@ class NavigateAndPickNode(Node):
             return
         if fb.get('status') == 'completed' and self._pending:
             self.get_logger().info('[Nav&Pick] Pick completed.')
-            self._pending    = None
+            self._pending = None
             self._nav_active = False
 
     # ------------------------------------------------------------------
@@ -128,12 +128,12 @@ class NavigateAndPickNode(Node):
         if not TF2_AVAILABLE or not TF2_GEOM_AVAILABLE or self._tf_buffer is None:
             return None
 
-        pt              = PointStamped()
-        pt.header.frame_id    = 'camera_link'
-        pt.header.stamp       = rclpy.time.Time().to_msg()  # latest available
-        pt.point.x            = cam_x
-        pt.point.y            = cam_y
-        pt.point.z            = cam_z
+        pt = PointStamped()
+        pt.header.frame_id = 'camera_link'
+        pt.header.stamp = rclpy.time.Time().to_msg()  # latest available
+        pt.point.x = cam_x
+        pt.point.y = cam_y
+        pt.point.z = cam_z
 
         try:
             transform = self._tf_buffer.lookup_transform(
@@ -225,7 +225,7 @@ class NavigateAndPickNode(Node):
                 and self._nav_client is not None \
                 and self._nav_client.server_is_ready():
             goal_x, goal_y = self._approach_pose(target_map_pos[0], target_map_pos[1])
-            self._pending    = {'label': target_label}
+            self._pending = {'label': target_label}
             self._nav_active = True
             self._send_nav_goal(goal_x, goal_y, target_label)
             response.success = True
@@ -243,12 +243,12 @@ class NavigateAndPickNode(Node):
 
     # ------------------------------------------------------------------
     def _send_nav_goal(self, goal_x: float, goal_y: float, label: str):
-        goal_msg                                  = NavigateToPose.Goal()
-        goal_msg.pose.header.frame_id             = 'map'
-        goal_msg.pose.header.stamp                = self.get_clock().now().to_msg()
-        goal_msg.pose.pose.position.x             = goal_x
-        goal_msg.pose.pose.position.y             = goal_y
-        goal_msg.pose.pose.orientation.w          = 1.0
+        goal_msg = NavigateToPose.Goal()
+        goal_msg.pose.header.frame_id = 'map'
+        goal_msg.pose.header.stamp = self.get_clock().now().to_msg()
+        goal_msg.pose.pose.position.x = goal_x
+        goal_msg.pose.pose.position.y = goal_y
+        goal_msg.pose.pose.orientation.w = 1.0
 
         self.get_logger().info(f'[Nav&Pick] Nav2 goal → ({goal_x:.2f}, {goal_y:.2f})')
         future = self._nav_client.send_goal_async(goal_msg)
@@ -272,7 +272,7 @@ class NavigateAndPickNode(Node):
             self._nav_active = False
 
     def _trigger_pick(self, label: str):
-        msg      = String()
+        msg = String()
         msg.data = f'pick the {label} and place it in the tray'
         self._instr_pub.publish(msg)
         self.get_logger().info(f'[Nav&Pick] → /vla_instruction: "{msg.data}"')

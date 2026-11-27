@@ -30,10 +30,10 @@ COLOR_BINS: dict[str, dict] = {
     'default': {'x': 0.60, 'y':  0.00, 'z': 0.10, 'frame': 'base_link'},
 }
 
-_SORT_WORDS  = {'sort', 'organise', 'organize', 'arrange', 'group', 'separate'}
+_SORT_WORDS = {'sort', 'organise', 'organize', 'arrange', 'group', 'separate'}
 _STACK_WORDS = {'stack', 'pile', 'tower'}
 _CLEAR_WORDS = {'clear', 'remove', 'clean'}
-_ALL_WORDS   = {'all', 'every', 'each'}
+_ALL_WORDS = {'all', 'every', 'each'}
 
 
 def _has(words: set[str], text: str) -> bool:
@@ -42,9 +42,9 @@ def _has(words: set[str], text: str) -> bool:
 
 def decompose(cmd: dict, world_state: dict) -> list[dict]:
     """Return list of atomic pick-and-place tasks from a structured command."""
-    raw   = cmd.get('raw', '').lower()
+    raw = cmd.get('raw', '').lower()
     color = cmd.get('color')
-    dest  = cmd.get('destination', 'tray')
+    dest = cmd.get('destination', 'tray')
     tasks: list[dict] = []
 
     # --- Sort all detected objects into colour bins ---
@@ -101,17 +101,17 @@ class TaskPlannerNode(Node):
     def __init__(self):
         super().__init__('vla_task_planner')
 
-        self.world_state: dict  = {}
-        self.task_queue: list   = []
-        self.current_idx: int   = 0
-        self.busy: bool         = False
+        self.world_state: dict = {}
+        self.task_queue: list = []
+        self.current_idx: int = 0
+        self.busy: bool = False
 
         self.create_subscription(String, '/vla/world_state',        self._world_cb,    10)
         self.create_subscription(String, '/vla/structured_command', self._cmd_cb,      10)
         self.create_subscription(String, '/vla/task_feedback',      self._feedback_cb, 10)
 
-        self.task_pub   = self.create_publisher(String, '/vla/current_task',   10)
-        self.queue_pub  = self.create_publisher(String, '/vla/task_queue',     10)
+        self.task_pub = self.create_publisher(String, '/vla/current_task',   10)
+        self.queue_pub = self.create_publisher(String, '/vla/task_queue',     10)
         self.status_pub = self.create_publisher(String, '/vla/planner_status', 10)
 
         # Retry timer: re-send current task if coordinator hasn't acknowledged yet
@@ -137,9 +137,9 @@ class TaskPlannerNode(Node):
         if not tasks:
             self.get_logger().warn('Task decomposition produced no tasks.')
             return
-        self.task_queue  = tasks
+        self.task_queue = tasks
         self.current_idx = 0
-        self.busy        = True
+        self.busy = True
         self.get_logger().info(f'Task queue: {len(tasks)} task(s) loaded.')
         self._pub_queue()
         self._pub_status('running')
@@ -167,17 +167,17 @@ class TaskPlannerNode(Node):
         if self.current_idx >= len(self.task_queue):
             return
         task = self.task_queue[self.current_idx]
-        msg       = String()
-        msg.data  = json.dumps(task)
+        msg = String()
+        msg.data = json.dumps(task)
         self.task_pub.publish(msg)
 
     def _pub_queue(self):
-        msg      = String()
+        msg = String()
         msg.data = json.dumps({'queue': self.task_queue, 'current': self.current_idx})
         self.queue_pub.publish(msg)
 
     def _pub_status(self, status: str):
-        msg      = String()
+        msg = String()
         msg.data = json.dumps({'status': status, 'queue_length': len(self.task_queue),
                                'current': self.current_idx})
         self.status_pub.publish(msg)

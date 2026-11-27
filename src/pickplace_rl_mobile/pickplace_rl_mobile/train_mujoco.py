@@ -16,7 +16,7 @@ import os
 # (via gymnasium/stable_baselines3) — otherwise torch._dynamo's lazy import
 # from inside Adam's optimizer __init__ segfaults on this install.
 import torch
-import torch._dynamo
+import torch._dynamo  # noqa: F401
 
 import numpy as np
 from stable_baselines3 import PPO, SAC
@@ -107,7 +107,7 @@ def _build_model(algo, venv, device):
 def evaluate(model, venv, curriculum_stage=0, steps=150, ee_site='flange'):
     """Roll out one deterministic episode with assist off; return base travel."""
     env = PickPlaceEnvMuJoCo(enable_assist=False, whole_body=venv.get_attr('whole_body')[0],
-                              curriculum_stage=curriculum_stage, ee_site=ee_site)
+                             curriculum_stage=curriculum_stage, ee_site=ee_site)
     obs, _ = env.reset(seed=0)
     path, total = [env.base_pose[:2].copy()], 0.0
     for _ in range(steps):
@@ -130,19 +130,19 @@ def main():
     p.add_argument('--whole-body', action='store_true')
     p.add_argument('--no-assist', action='store_true')
     p.add_argument('--ee-site', choices=['flange', 'pinch'], default='flange',
-                    help='controlled end-effector point; pinch matches the physical grasp')
+                   help='controlled end-effector point; pinch matches the physical grasp')
     p.add_argument('--device', default='cpu')
     p.add_argument('--save-dir', default='./rl_models/mujoco')
     p.add_argument('--checkpoint-freq', type=int, default=20_000,
-                    help='env steps between checkpoints (0 disables)')
+                   help='env steps between checkpoints (0 disables)')
     p.add_argument('--curriculum-stage', type=int, default=1,
-                    help='starting stage (0=full task, no staging; 1-4=staged, '
-                         'auto-advances on eval performance like the Gazebo backend)')
+                   help='starting stage (0=full task, no staging; 1-4=staged, '
+                   'auto-advances on eval performance like the Gazebo backend)')
     p.add_argument('--eval-freq', type=int, default=20_000,
-                    help='env steps between curriculum-eval rollouts')
+                   help='env steps between curriculum-eval rollouts')
     args = p.parse_args()
 
-    venv = make_vec_env(_make_env(args.whole_body, not args.no_assist, args.curriculum_stage, args.ee_site),
+    venv = make_vec_env(_make_env(args.whole_body, not args.no_assist, args.curriculum_stage, args.ee_site),  # noqa: E501
                         n_envs=args.n_envs, vec_env_cls=SubprocVecEnv,
                         vec_env_kwargs=dict(start_method='spawn'))
     venv = VecNormalize(venv, clip_obs=10.0)
@@ -157,7 +157,8 @@ def main():
             save_vecnormalize=True, verbose=1,
         ))
 
-    eval_venv = DummyVecEnv([_make_env(args.whole_body, not args.no_assist, args.curriculum_stage, args.ee_site)])
+    eval_venv = DummyVecEnv(
+        [_make_env(args.whole_body, not args.no_assist, args.curriculum_stage, args.ee_site)])
     eval_venv = VecNormalize(eval_venv, clip_obs=10.0, training=False, norm_reward=False)
     eval_callback = EvalCallback(
         eval_venv, eval_freq=max(1, args.eval_freq // args.n_envs),
@@ -172,7 +173,8 @@ def main():
     model.save(os.path.join(args.save_dir, f'{args.algo}_model'))
     venv.save(os.path.join(args.save_dir, f'{args.algo}_vecnormalize.pkl'))
 
-    ret, travel, phase = evaluate(model, venv, curriculum_stage=args.curriculum_stage, ee_site=args.ee_site)
+    ret, travel, phase = evaluate(
+        model, venv, curriculum_stage=args.curriculum_stage, ee_site=args.ee_site)
     print(f'eval return={ret:.1f} base_travel={travel:.2f}m phase={phase}')
 
 

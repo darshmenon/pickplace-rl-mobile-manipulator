@@ -1,12 +1,15 @@
-"""Velocity filter that sits between a policy and the robot (a simple barrier-style safety envelope).
+"""Velocity filter that sits between a policy and the robot (a simple barrier-style safety
+envelope).
 
 Two rules, both applied to the commanded arm joint velocities qd:
 
 1. Speed cap: while the base is moving, the end effector may not move faster than `ee_speed_cap`
    relative to the base, so the arm cannot whip while the chassis is turning or driving.
 2. Keep-out boxes (for example the bin wall), in the base frame: when the end effector is within
-   `margin` of a box and still moving into it, the velocity component along the box normal is removed,
-   so it slides along the wall instead of through it. Same idea as a control barrier function h(x) >= 0
+   `margin` of a box and still moving into it, the velocity component along the box normal is
+   removed,
+   so it slides along the wall instead of through it. Same idea as a control barrier function h(x)
+   >= 0
    with the constraint dh/dt >= -alpha * h, written for a signed distance h.
 
 Pure numpy, so it unit-tests without ROS or MuJoCo. Forward kinematics is the UR3 DH chain that

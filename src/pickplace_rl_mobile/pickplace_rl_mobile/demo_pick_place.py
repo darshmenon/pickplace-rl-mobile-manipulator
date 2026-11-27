@@ -21,7 +21,8 @@ class PickPlaceDemo(Node):
 
         # Publishers follow the current mobile_ur3 joint/controller topics.
         self.shoulder_pub = self.create_publisher(Float64, '/shoulder_pan_joint/cmd_vel', 10)
-        self.shoulder_pitch_pub = self.create_publisher(Float64, '/shoulder_lift_joint/cmd_vel', 10)
+        self.shoulder_pitch_pub = self.create_publisher(
+            Float64, '/shoulder_lift_joint/cmd_vel', 10)
         self.elbow_pub = self.create_publisher(Float64, '/elbow_joint/cmd_vel', 10)
         self.wrist_1_pub = self.create_publisher(Float64, '/wrist_1_joint/cmd_vel', 10)
         self.wrist_2_pub = self.create_publisher(Float64, '/wrist_2_joint/cmd_vel', 10)
@@ -107,6 +108,7 @@ class PickPlaceDemo(Node):
 
         self.get_logger().info('Sequence complete!')
 
+
 def main(args=None):
     rclpy.init(args=args)
     demo = PickPlaceDemo()
@@ -118,6 +120,7 @@ def main(args=None):
     finally:
         demo.destroy_node()
         rclpy.shutdown()
+
 
 if __name__ == '__main__':
     main()

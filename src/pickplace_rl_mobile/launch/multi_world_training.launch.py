@@ -252,7 +252,7 @@ def generate_launch_description():
             'world',
             default_value='pickplace_world.world',
             description='World SDF filename under worlds/ (e.g. pickplace_world.world, '
-                         'pickplace_world_obstacles.world, pickplace_world_clutter.world)',
+            'pickplace_world_obstacles.world, pickplace_world_clutter.world)',
         ),
         OpaqueFunction(function=launch_setup),
     ])

@@ -28,15 +28,15 @@ try:
 except ImportError:
     MOVEIT_AVAILABLE = False
 
-ARM_JOINTS     = ['shoulder_joint', 'shoulder_pitch_joint', 'elbow_joint',
-                  'wrist_roll_joint', 'wrist_pitch_joint']
+ARM_JOINTS = ['shoulder_joint', 'shoulder_pitch_joint', 'elbow_joint',
+              'wrist_roll_joint', 'wrist_pitch_joint']
 GRIPPER_JOINTS = ['left_finger_joint', 'right_finger_joint']
 
-HOME_CONFIG  = [0.0,  0.0,  0.0,  0.0,  0.0]
+HOME_CONFIG = [0.0,  0.0,  0.0,  0.0,  0.0]
 READY_CONFIG = [0.0, -0.5,  1.0,  0.0,  0.5]
 
-PLANNING_GROUP   = 'ur_manipulator'
-GRIPPER_VEL      = 0.5
+PLANNING_GROUP = 'ur_manipulator'
+GRIPPER_VEL = 0.5
 GRIPPER_DURATION = 1.5
 
 
@@ -46,7 +46,7 @@ class VLAActionNode(Node):
 
         self.cb_group = ReentrantCallbackGroup()
         self.joint_positions: dict = {}
-        self.pick_pose: PoseStamped | None  = None
+        self.pick_pose: PoseStamped | None = None
         self.place_pose: PoseStamped | None = None
         self._exec_lock = threading.Lock()  # prevent concurrent sequences
 
@@ -86,12 +86,12 @@ class VLAActionNode(Node):
             return
         for key in ('pick_pose', 'place_pose'):
             if key in data:
-                p  = data[key]
+                p = data[key]
                 ps = PoseStamped()
-                ps.header.frame_id    = p.get('frame', 'base_link')
-                ps.pose.position.x    = float(p['x'])
-                ps.pose.position.y    = float(p['y'])
-                ps.pose.position.z    = float(p['z'])
+                ps.header.frame_id = p.get('frame', 'base_link')
+                ps.pose.position.x = float(p['x'])
+                ps.pose.position.y = float(p['y'])
+                ps.pose.position.z = float(p['z'])
                 ps.pose.orientation.w = 1.0
                 setattr(self, key, ps)
 
@@ -123,28 +123,28 @@ class VLAActionNode(Node):
             return False
 
         goal = MoveGroup.Goal()
-        goal.request.group_name                      = PLANNING_GROUP
-        goal.request.num_planning_attempts           = 5
-        goal.request.allowed_planning_time           = 5.0
-        goal.request.max_velocity_scaling_factor     = 0.3
+        goal.request.group_name = PLANNING_GROUP
+        goal.request.num_planning_attempts = 5
+        goal.request.allowed_planning_time = 5.0
+        goal.request.max_velocity_scaling_factor = 0.3
         goal.request.max_acceleration_scaling_factor = 0.3
 
         jcs = []
         for name, pos in zip(ARM_JOINTS, config):
             jc = JointConstraint()
-            jc.joint_name      = name
-            jc.position        = pos
+            jc.joint_name = name
+            jc.position = pos
             jc.tolerance_above = 0.05
             jc.tolerance_below = 0.05
-            jc.weight          = 1.0
+            jc.weight = 1.0
             jcs.append(jc)
         c = Constraints()
-        c.joint_constraints        = jcs
+        c.joint_constraints = jcs
         goal.request.goal_constraints = [c]
 
         # Use threading.Event to bridge async ROS2 callbacks to blocking call
-        done_event  = threading.Event()
-        result_box  = [False]
+        done_event = threading.Event()
+        result_box = [False]
 
         def goal_response_cb(future):
             gh = future.result()
@@ -166,16 +166,16 @@ class VLAActionNode(Node):
         return result_box[0]
 
     def _set_gripper(self, open_: bool, duration: float = GRIPPER_DURATION):
-        vel   = GRIPPER_VEL if open_ else -GRIPPER_VEL
+        vel = GRIPPER_VEL if open_ else -GRIPPER_VEL
         start = time.monotonic()
         while time.monotonic() - start < duration:
             for pub in self._gripper_pubs.values():
-                msg      = Float64()
+                msg = Float64()
                 msg.data = vel
                 pub.publish(msg)
             time.sleep(0.05)
         for pub in self._gripper_pubs.values():
-            msg      = Float64()
+            msg = Float64()
             msg.data = 0.0
             pub.publish(msg)
 

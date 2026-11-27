@@ -26,9 +26,9 @@ class VLACoordinatorNode(Node):
     def __init__(self):
         super().__init__('vla_coordinator_node')
 
-        self._object_map:   dict             = {}
-        self._current_task: dict             = {}
-        self._live_pose:    PoseStamped|None = None
+        self._object_map:   dict = {}
+        self._current_task: dict = {}
+        self._live_pose:    PoseStamped | None = None
 
         # Subscriptions
         self.create_subscription(String,      '/vla/current_task',         self._task_cb,  10)
@@ -36,7 +36,7 @@ class VLACoordinatorNode(Node):
         self.create_subscription(PoseStamped, '/vla/detected_object_pose', self._pose_cb,  10)
 
         # Publishers
-        self._target_pub   = self.create_publisher(String, '/vla/action_target',   10)
+        self._target_pub = self.create_publisher(String, '/vla/action_target',   10)
         self._feedback_pub = self.create_publisher(String, '/vla/task_feedback',   10)
 
         # Service client to execute action
@@ -69,7 +69,7 @@ class VLACoordinatorNode(Node):
         self._current_task = task
 
         color = task.get('color')
-        dest  = task.get('destination', 'tray')
+        dest = task.get('destination', 'tray')
         action = task.get('action', 'pick_and_place')
 
         self.get_logger().info(
@@ -88,7 +88,7 @@ class VLACoordinatorNode(Node):
         place_xyz = task.get('place_xyz', {'x': 0.6, 'y': 0.0, 'z': 0.1, 'frame': 'base_link'})
 
         # Publish poses to action node
-        target_msg      = String()
+        target_msg = String()
         target_msg.data = json.dumps({'pick_pose': pick_xyz, 'place_pose': place_xyz})
         self._target_pub.publish(target_msg)
 
@@ -103,7 +103,7 @@ class VLACoordinatorNode(Node):
             self._publish_feedback('failed')
             return
 
-        req    = Trigger.Request()
+        req = Trigger.Request()
         future = self._action_client.call_async(req)
         future.add_done_callback(self._action_done_cb)
 
@@ -142,7 +142,7 @@ class VLACoordinatorNode(Node):
             self._publish_feedback('failed')
 
     def _publish_feedback(self, status: str):
-        msg      = String()
+        msg = String()
         msg.data = json.dumps({'status': status, 'task': self._current_task})
         self._feedback_pub.publish(msg)
         self._current_task = {}  # Reset so next dispatch is accepted

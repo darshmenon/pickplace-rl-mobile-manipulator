@@ -3,9 +3,11 @@
     Sequence
       NavigateToPose  -> VerifyArrival -> Pick (WBC or RL) -> VerifyPlace -> ReturnToStart
 
-Each stage is a callable returning (ok, reason). The tree stops at the first failure and records which
+Each stage is a callable returning (ok, reason). The tree stops at the first failure and records
+which
 stage failed and why, so a batch of runs yields "failure per stage" instead of one success number.
-No ROS imports: the Nav2 client, the WBC node and the checks in grasp_check.py are injected as stages,
+No ROS imports: the Nav2 client, the WBC node and the checks in grasp_check.py are injected as
+stages,
 which keeps the tree unit-testable and lets a sim run plug the real ones in.
 """
 
@@ -26,7 +28,7 @@ class Result:
 
 
 def arrival_check(get_pose, goal_xy, goal_yaw=None, xy_tol=0.05, yaw_tol=0.1):
-    """Builds a VerifyArrival stage: base within tolerance of the pick pose, measured not assumed."""
+    """Builds a VerifyArrival stage: base within tolerance of the pick pose, measured not assumed."""  # noqa: E501
     import math
 
     def stage():

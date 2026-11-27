@@ -32,7 +32,7 @@ input-scale problem BatchRenorm would otherwise help with is largely already
 handled.
 """
 
-from typing import Any, Optional, Union
+from typing import Optional, Union
 
 import numpy as np
 import torch as th
@@ -138,7 +138,7 @@ class CrossQPolicy(SACPolicy):
     """SACPolicy with make_critic() swapped to build a CrossQContinuousCritic.
     The actor is unchanged from SACPolicy's default MLP actor."""
 
-    def make_critic(self, features_extractor: Optional[BaseFeaturesExtractor] = None) -> CrossQContinuousCritic:
+    def make_critic(self, features_extractor: Optional[BaseFeaturesExtractor] = None) -> CrossQContinuousCritic:  # noqa: E501
         critic_kwargs = self._update_features_extractor(self.critic_kwargs, features_extractor)
         return CrossQContinuousCritic(**critic_kwargs).to(self.device)
 
@@ -178,7 +178,8 @@ class CrossQ(SAC):
             ent_coef_loss = None
             if self.ent_coef_optimizer is not None and self.log_ent_coef is not None:
                 ent_coef = th.exp(self.log_ent_coef.detach())
-                ent_coef_loss = -(self.log_ent_coef * (log_prob + self.target_entropy).detach()).mean()
+                ent_coef_loss = -(self.log_ent_coef * (log_prob +
+                                  self.target_entropy).detach()).mean()
                 ent_coef_losses.append(ent_coef_loss.item())
             else:
                 ent_coef = self.ent_coef_tensor
@@ -192,7 +193,8 @@ class CrossQ(SAC):
             # Next action from the current (not target) actor — no target
             # actor exists in CrossQ either.
             with th.no_grad():
-                next_actions, next_log_prob = self.actor.action_log_prob(replay_data.next_observations)
+                next_actions, next_log_prob = self.actor.action_log_prob(
+                    replay_data.next_observations)
 
             # The joint-batch trick: one forward pass over current and next
             # transitions concatenated on the batch dim, so CrossQContinuousCritic's
@@ -207,10 +209,13 @@ class CrossQ(SAC):
 
             next_q_values_cat = th.cat(next_q_values, dim=1)
             next_q_values_min, _ = th.min(next_q_values_cat, dim=1, keepdim=True)
-            next_q_values_min = next_q_values_min - ent_coef * next_log_prob.reshape(-1, 1).detach()
-            target_q_values = replay_data.rewards + (1 - replay_data.dones) * discounts * next_q_values_min
+            next_q_values_min = next_q_values_min - \
+                ent_coef * next_log_prob.reshape(-1, 1).detach()
+            target_q_values = replay_data.rewards + \
+                (1 - replay_data.dones) * discounts * next_q_values_min
 
-            critic_loss = 0.5 * sum(F.mse_loss(current_q, target_q_values) for current_q in current_q_values)
+            critic_loss = 0.5 * sum(F.mse_loss(current_q, target_q_values)
+                                    for current_q in current_q_values)
             critic_losses.append(critic_loss.item())
 
             self.critic.optimizer.zero_grad()

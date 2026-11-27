@@ -59,7 +59,7 @@ def _make_gazebo_include(context):
                 'launch', 'gz_sim.launch.py')
         ]),
         launch_arguments={
-            'gz_args': f'-r -v 1 --physics-engine gz-physics-bullet-featherstone-plugin {world_file}'
+            'gz_args': f'-r -v 1 --physics-engine gz-physics-bullet-featherstone-plugin {world_file}'  # noqa: E501
         }.items()
     )
     return [gazebo]
@@ -87,7 +87,7 @@ def generate_launch_description():
     world_arg = DeclareLaunchArgument(
         'world', default_value='pickplace_world.world',
         description='World SDF filename under worlds/ (e.g. pickplace_world.world, '
-                     'pickplace_world_obstacles.world, pickplace_world_clutter.world)')
+        'pickplace_world_obstacles.world, pickplace_world_clutter.world)')
     use_nav2_arg = DeclareLaunchArgument(
         'use_nav2', default_value='false',
         description='Whether to launch Nav2 navigation stack')
@@ -233,7 +233,8 @@ def generate_launch_description():
 
     delayed = TimerAction(
         period=8.0,
-        actions=[spawn_robot, bridge, perception_node, safety_guard, rl_node, nav2_group, jsb_spawner, arm_spawner, gripper_spawner],
+        actions=[spawn_robot, bridge, perception_node, safety_guard,
+                 rl_node, nav2_group, jsb_spawner, arm_spawner, gripper_spawner],
     )
 
     return LaunchDescription([

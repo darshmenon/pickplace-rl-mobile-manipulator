@@ -101,7 +101,7 @@ class VLAVisionNode(Node):
                 self.get_logger().info('OWLv2 loaded. Open-vocabulary detection active.')
             else:
                 self.get_logger().warn(
-                    'OWLv2 unavailable (pip install transformers torch pillow). HSV fallback active.'
+                    'OWLv2 unavailable (pip install transformers torch pillow). HSV fallback active.'  # noqa: E501
                 )
 
         if CV2_AVAILABLE:
@@ -109,7 +109,7 @@ class VLAVisionNode(Node):
             self.create_subscription(Image, '/camera/depth',     self._depth_cb, 10)
         self.create_subscription(String, '/vla_track_object', self._cmd_cb, 10)
 
-        self.pose_pub  = self.create_publisher(PoseStamped, '/vla/detected_object_pose', 10)
+        self.pose_pub = self.create_publisher(PoseStamped, '/vla/detected_object_pose', 10)
         self.world_pub = self.create_publisher(String,      '/vla/world_state',          10)
 
         self.create_timer(0.5, self._publish_world_state)
@@ -141,7 +141,7 @@ class VLAVisionNode(Node):
 
     def _publish_pose(self, x: float, y: float, z: float):
         pose = PoseStamped()
-        pose.header.stamp    = self.get_clock().now().to_msg()
+        pose.header.stamp = self.get_clock().now().to_msg()
         pose.header.frame_id = 'camera_link'
         pose.pose.position.x = x
         pose.pose.position.y = y

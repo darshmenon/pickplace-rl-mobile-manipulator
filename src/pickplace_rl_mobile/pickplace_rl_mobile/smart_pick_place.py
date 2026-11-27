@@ -23,7 +23,8 @@ class SmartPickPlace(Node):
 
         # Publishers follow the current mobile_ur3 controller topics.
         self.shoulder_pub = self.create_publisher(Float64, '/shoulder_pan_joint/cmd_vel', 10)
-        self.shoulder_pitch_pub = self.create_publisher(Float64, '/shoulder_lift_joint/cmd_vel', 10)
+        self.shoulder_pitch_pub = self.create_publisher(
+            Float64, '/shoulder_lift_joint/cmd_vel', 10)
         self.elbow_pub = self.create_publisher(Float64, '/elbow_joint/cmd_vel', 10)
         self.wrist_1_pub = self.create_publisher(Float64, '/wrist_1_joint/cmd_vel', 10)
         self.wrist_2_pub = self.create_publisher(Float64, '/wrist_2_joint/cmd_vel', 10)
@@ -86,8 +87,10 @@ class SmartPickPlace(Node):
         shoulder_angle, shoulder_pitch, elbow = q[0], q[1], q[2]
 
         z = self.base_height + self.link1_length
-        x_local = self.link2_length * np.cos(shoulder_pitch) + self.link3_length * np.cos(shoulder_pitch + elbow)
-        z_local = self.link2_length * np.sin(shoulder_pitch) + self.link3_length * np.sin(shoulder_pitch + elbow)
+        x_local = self.link2_length * np.cos(shoulder_pitch) + \
+            self.link3_length * np.cos(shoulder_pitch + elbow)
+        z_local = self.link2_length * np.sin(shoulder_pitch) + \
+            self.link3_length * np.sin(shoulder_pitch + elbow)
 
         x = self.base_offset_x + x_local * np.cos(shoulder_angle)
         y = x_local * np.sin(shoulder_angle)
@@ -98,14 +101,17 @@ class SmartPickPlace(Node):
     def compute_jacobian(self, q):
         shoulder_angle, shoulder_pitch, elbow = q[0], q[1], q[2]
 
-        x_local = self.link2_length * np.cos(shoulder_pitch) + self.link3_length * np.cos(shoulder_pitch + elbow)
+        x_local = self.link2_length * np.cos(shoulder_pitch) + \
+            self.link3_length * np.cos(shoulder_pitch + elbow)
 
         dx_dshoulder = -x_local * np.sin(shoulder_angle)
         dy_dshoulder = x_local * np.cos(shoulder_angle)
         dz_dshoulder = 0.0
 
-        dx_local_dpitch = -self.link2_length * np.sin(shoulder_pitch) - self.link3_length * np.sin(shoulder_pitch + elbow)
-        dz_local_dpitch = self.link2_length * np.cos(shoulder_pitch) + self.link3_length * np.cos(shoulder_pitch + elbow)
+        dx_local_dpitch = -self.link2_length * \
+            np.sin(shoulder_pitch) - self.link3_length * np.sin(shoulder_pitch + elbow)
+        dz_local_dpitch = self.link2_length * \
+            np.cos(shoulder_pitch) + self.link3_length * np.cos(shoulder_pitch + elbow)
 
         dx_dpitch = dx_local_dpitch * np.cos(shoulder_angle)
         dy_dpitch = dx_local_dpitch * np.sin(shoulder_angle)
@@ -127,7 +133,7 @@ class SmartPickPlace(Node):
 
     def move_to_target(self, target_pos, tolerance=0.03, max_steps=300):
         # Very simple inverse kinematics loop using Jacobian transpose mapping
-        rate = self.create_rate(20)
+        rate = self.create_rate(20)  # noqa: F841
         gain = 1.0
 
         for step in range(max_steps):
@@ -168,9 +174,9 @@ class SmartPickPlace(Node):
 
         # Add offset for grasping
         approach_pos = np.copy(object_pos)
-        approach_pos[2] += 0.15 # Move above the object first
+        approach_pos[2] += 0.15  # Move above the object first
         grasp_pos = np.copy(object_pos)
-        grasp_pos[2] += 0.05 # Lower slightly to grip
+        grasp_pos[2] += 0.05  # Lower slightly to grip
 
         self.get_logger().info(f'Approaching object above at {approach_pos}')
         success = self.move_to_target(approach_pos)
@@ -204,13 +210,14 @@ class SmartPickPlace(Node):
         else:
             self.get_logger().error('Failed to approach object.')
 
+
 def main(args=None):
     rclpy.init(args=args)
     demo = SmartPickPlace()
 
     # We can randomize the object start position around [0.6, 0.0]
-    random_x = 0.5 + np.random.rand() * 0.2 # 0.5 to 0.7
-    random_y = -0.2 + np.random.rand() * 0.4 # -0.2 to 0.2
+    random_x = 0.5 + np.random.rand() * 0.2  # 0.5 to 0.7
+    random_y = -0.2 + np.random.rand() * 0.4  # -0.2 to 0.2
     obj_pos = np.array([random_x, random_y, 0.055])
 
     target_pos = np.array([0.6, 0.5, 0.1])
@@ -222,6 +229,7 @@ def main(args=None):
     finally:
         demo.destroy_node()
         rclpy.shutdown()
+
 
 if __name__ == '__main__':
     main()

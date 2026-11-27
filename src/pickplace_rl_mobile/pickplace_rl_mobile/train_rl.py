@@ -13,12 +13,12 @@ import yaml
 # import to happen first, while the process is still TF-free.
 torch.optim.Adam(torch.nn.Linear(1, 1).parameters())
 
-from stable_baselines3.common.save_util import load_from_zip_file
-from stable_baselines3.common.callbacks import CheckpointCallback, EvalCallback, BaseCallback
-from stable_baselines3.common.monitor import Monitor
-from stable_baselines3.common.vec_env import SubprocVecEnv, DummyVecEnv, VecNormalize
-from pickplace_rl_mobile.pickplace_env import PickPlaceEnv
-from pickplace_rl_mobile import agent_factory
+from stable_baselines3.common.save_util import load_from_zip_file  # noqa: E402
+from stable_baselines3.common.callbacks import CheckpointCallback, EvalCallback, BaseCallback  # noqa: E402,E501
+from stable_baselines3.common.monitor import Monitor  # noqa: E402
+from stable_baselines3.common.vec_env import SubprocVecEnv, DummyVecEnv, VecNormalize  # noqa: E402
+from pickplace_rl_mobile.pickplace_env import PickPlaceEnv  # noqa: E402
+from pickplace_rl_mobile import agent_factory  # noqa: E402
 
 
 class AtomicCheckpointCallback(CheckpointCallback):
@@ -179,7 +179,7 @@ class CurriculumCallback(BaseCallback):
 
         # Revert if reward has regressed significantly
         revert_threshold = self.REVERT_THRESHOLDS.get(self.current_stage)
-        if revert_threshold is not None and mean_reward < revert_threshold and self.current_stage > 1:
+        if revert_threshold is not None and mean_reward < revert_threshold and self.current_stage > 1:  # noqa: E501
             self._set_stage(self.current_stage - 1, mean_reward, "REVERT")
             return True
 
@@ -222,7 +222,7 @@ class AutomaticDomainRandomizationCallback(BaseCallback):
         self.level = max(0.0, min(1.0, level))
         self.training_env.env_method('set_randomization_level', self.level)
         self.curriculum_callback.eval_env.env_method('set_randomization_level', self.level)
-        print(f"ADR {reason} randomization level to {self.level:.2f} (eval reward {mean_reward:.2f})")
+        print(f"ADR {reason} randomization level to {self.level:.2f} (eval reward {mean_reward:.2f})")  # noqa: E501
 
     def _on_step(self) -> bool:
         eval_callback = self.curriculum_callback.eval_callback
@@ -251,11 +251,13 @@ def _infer_observation_mode(load_model: str | None) -> str:
         data, _, _ = load_from_zip_file(load_model, device='auto')
         obs_shape = tuple(data['observation_space'].shape)
     except Exception as exc:
-        print(f"Could not inspect checkpoint observation space ({exc}); using full observation mode")
+        print(
+            f"Could not inspect checkpoint observation space ({exc}); using full observation mode")
         return 'full'
 
     if obs_shape == (27,):
-        print(f"Detected legacy checkpoint observation space {obs_shape}; enabling legacy27 observation mode")
+        print(
+            f"Detected legacy checkpoint observation space {obs_shape}; enabling legacy27 observation mode")  # noqa: E501
         return 'legacy27'
     print(f"Detected checkpoint observation space {obs_shape}; using full observation mode")
     return 'full'
@@ -269,7 +271,8 @@ def _load_vecnormalize_or_fallback(vecnorm_path: str, raw_env, norm_reward: bool
         env.norm_reward = norm_reward
         return env
     except Exception as exc:
-        print(f"Warning: could not load VecNormalize stats from {vecnorm_path} ({exc}); starting fresh")
+        print(
+            f"Warning: could not load VecNormalize stats from {vecnorm_path} ({exc}); starting fresh")  # noqa: E501
         return VecNormalize(raw_env, norm_obs=True, norm_reward=norm_reward, clip_obs=10.0)
 
 
@@ -346,7 +349,7 @@ _DEFAULT_N_EVAL_EPISODES = 10
 _DEFAULT_CALLBACK_FREQ = 10000
 
 
-def train(total_timesteps=500000, save_dir='./models', n_envs=1, load_model=None, curriculum_stage=0,
+def train(total_timesteps=500000, save_dir='./models', n_envs=1, load_model=None, curriculum_stage=0,  # noqa: E501
           algo='tqc', policy_arch='mlp', adaptive_curriculum=False,
           eval_freq=_DEFAULT_CALLBACK_FREQ, n_eval_episodes=_DEFAULT_N_EVAL_EPISODES,
           checkpoint_freq=_DEFAULT_CALLBACK_FREQ, gradient_steps=None,
@@ -436,7 +439,8 @@ def train(total_timesteps=500000, save_dir='./models', n_envs=1, load_model=None
             )
         ])
     if load_model and resume_vecnorm_path:
-        eval_env = _load_vecnormalize_or_fallback(resume_vecnorm_path, eval_raw_env, norm_reward=False)
+        eval_env = _load_vecnormalize_or_fallback(
+            resume_vecnorm_path, eval_raw_env, norm_reward=False)
     else:
         eval_env = VecNormalize(eval_raw_env, norm_obs=True, norm_reward=False, clip_obs=10.0)
     eval_env.training = False
@@ -491,7 +495,8 @@ def train(total_timesteps=500000, save_dir='./models', n_envs=1, load_model=None
                 os.path.join(save_dir, 'replay_buffer.pkl'),
                 os.path.join(load_model_dir, 'replay_buffer.pkl') if load_model_dir else '',
             ]
-            replay_buf_path = next((path for path in replay_buf_candidates if path and os.path.exists(path)), None)
+            replay_buf_path = next(
+                (path for path in replay_buf_candidates if path and os.path.exists(path)), None)
             if replay_buf_path:
                 try:
                     model.load_replay_buffer(replay_buf_path)
@@ -540,7 +545,8 @@ def train(total_timesteps=500000, save_dir='./models', n_envs=1, load_model=None
         callbacks.append(AutomaticDomainRandomizationCallback(
             curriculum_callback, step=adr_step, start_level=start_level,
         ))
-        print(f"Automatic Domain Randomization enabled (start_level={start_level:.2f}, step={adr_step})")
+        print(
+            f"Automatic Domain Randomization enabled (start_level={start_level:.2f}, step={adr_step})")  # noqa: E501
 
     print(
         f"Starting {algo.upper()} training for {total_timesteps} timesteps across {n_envs} env(s) "
@@ -576,22 +582,22 @@ def main():
     parser.add_argument('--load-model', type=str, default=None,
                         help='Path to a saved model to resume training (default: None)')
     parser.add_argument('--curriculum-stage', type=int, default=1,
-                        help='Curriculum stage: 0=full, 1=reach, 2=grasp, 3=lift, 4=transport, 5=place')
+                        help='Curriculum stage: 0=full, 1=reach, 2=grasp, 3=lift, 4=transport, 5=place')  # noqa: E501
     parser.add_argument('--algo', type=str, default='tqc', choices=agent_factory.ALGOS,
                         help='RL algorithm (default: tqc)')
-    parser.add_argument('--policy-arch', type=str, default='mlp', choices=agent_factory.POLICY_ARCHS,
+    parser.add_argument('--policy-arch', type=str, default='mlp', choices=agent_factory.POLICY_ARCHS,  # noqa: E501
                         help='Policy feature-extractor architecture (default: mlp)')
     parser.add_argument('--adaptive-curriculum', action='store_true',
                         help='Advance curriculum stages on reward-plateau detection instead of '
                              'fixed thresholds only (see config/curriculum.yaml)')
     parser.add_argument('--eval-freq', type=int, default=_DEFAULT_CALLBACK_FREQ,
-                        help=f'Evaluate every N env steps before n-env scaling (default: {_DEFAULT_CALLBACK_FREQ})')
+                        help=f'Evaluate every N env steps before n-env scaling (default: {_DEFAULT_CALLBACK_FREQ})')  # noqa: E501
     parser.add_argument('--n-eval-episodes', type=int, default=_DEFAULT_N_EVAL_EPISODES,
-                        help=f'Number of episodes per evaluation batch (default: {_DEFAULT_N_EVAL_EPISODES})')
+                        help=f'Number of episodes per evaluation batch (default: {_DEFAULT_N_EVAL_EPISODES})')  # noqa: E501
     parser.add_argument('--checkpoint-freq', type=int, default=_DEFAULT_CALLBACK_FREQ,
-                        help=f'Checkpoint every N env steps before n-env scaling (default: {_DEFAULT_CALLBACK_FREQ})')
+                        help=f'Checkpoint every N env steps before n-env scaling (default: {_DEFAULT_CALLBACK_FREQ})')  # noqa: E501
     parser.add_argument('--gradient-steps', type=int, default=None,
-                        help='Off-policy gradient updates per env step; default keeps algorithm/resume setting')
+                        help='Off-policy gradient updates per env step; default keeps algorithm/resume setting')  # noqa: E501
     parser.add_argument('--adaptive-domain-randomization', action='store_true',
                         help='Automatic Domain Randomization: start nuisance randomization '
                              '(object size, friction, mass/gravity noise, action/perception '
@@ -599,7 +605,7 @@ def main():
                              'that advances/reverts curriculum stages')
     parser.add_argument('--adr-step', type=float, default=0.15,
                         help='ADR randomization-level step per advance/revert (default: 0.15)')
-    parser.add_argument('--lr-schedule', type=str, default='constant', choices=agent_factory.LR_SCHEDULES,
+    parser.add_argument('--lr-schedule', type=str, default='constant', choices=agent_factory.LR_SCHEDULES,  # noqa: E501
                         help='Learning-rate schedule for new models: constant (default) or '
                              'linear decay to 0 over total-timesteps. Only applies when starting '
                              'fresh, not on --load-model resume')

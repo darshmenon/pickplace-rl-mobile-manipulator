@@ -70,7 +70,8 @@ def _sample_hparams(trial: optuna.Trial, algo: str) -> dict:
         ent_coef=trial.suggest_categorical('ent_coef', ['auto', 0.1, 0.3, 0.5]),
     )
     if algo == 'tqc':
-        hp['top_quantiles_to_drop_per_net'] = trial.suggest_int('top_quantiles_to_drop_per_net', 0, 4)
+        hp['top_quantiles_to_drop_per_net'] = trial.suggest_int(
+            'top_quantiles_to_drop_per_net', 0, 4)
     return hp
 
 
@@ -102,7 +103,7 @@ class OptunaPruningEvalCallback(EvalCallback):
 
 
 def objective(trial: optuna.Trial, algo: str, policy_arch: str, curriculum_stage: int,
-              timesteps_per_trial: int, eval_freq: int, n_eval_episodes: int, save_dir: str) -> float:
+              timesteps_per_trial: int, eval_freq: int, n_eval_episodes: int, save_dir: str) -> float:  # noqa: E501
     hparams = _sample_hparams(trial, algo)
     net_arch = _sample_net_arch(trial) if policy_arch == 'mlp' else None
 
@@ -144,7 +145,8 @@ def objective(trial: optuna.Trial, algo: str, policy_arch: str, curriculum_stage
     )
 
     try:
-        model.learn(total_timesteps=timesteps_per_trial, callback=eval_callback, progress_bar=False)
+        model.learn(total_timesteps=timesteps_per_trial,
+                    callback=eval_callback, progress_bar=False)
     finally:
         env.close()
         eval_env.close()
@@ -157,29 +159,31 @@ def objective(trial: optuna.Trial, algo: str, policy_arch: str, curriculum_stage
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Optuna hyperparameter search for pickplace RL training')
+    parser = argparse.ArgumentParser(
+        description='Optuna hyperparameter search for pickplace RL training')
     parser.add_argument('--n-trials', type=int, default=20)
     parser.add_argument('--timesteps-per-trial', type=int, default=30000,
-                         help='Training budget per trial (default: 30000; a full run is ~500000+)')
+                        help='Training budget per trial (default: 30000; a full run is ~500000+)')
     parser.add_argument('--eval-freq', type=int, default=5000)
     parser.add_argument('--n-eval-episodes', type=int, default=5)
     parser.add_argument('--algo', type=str, default='tqc', choices=_TUNABLE_ALGOS,
-                         help='Only off-policy algorithms are supported (default: tqc)')
-    parser.add_argument('--policy-arch', type=str, default='mlp', choices=agent_factory.POLICY_ARCHS)
+                        help='Only off-policy algorithms are supported (default: tqc)')
+    parser.add_argument('--policy-arch', type=str, default='mlp',
+                        choices=agent_factory.POLICY_ARCHS)
     parser.add_argument('--curriculum-stage', type=int, default=1,
-                         help='Curriculum stage to search at (default: 1, the reach stage — '
-                              'cheapest and fastest to get a learning-speed signal from)')
+                        help='Curriculum stage to search at (default: 1, the reach stage — '
+                        'cheapest and fastest to get a learning-speed signal from)')
     parser.add_argument('--save-dir', type=str, default='./rl_models/optuna')
     parser.add_argument('--study-name', type=str, default='pickplace_tqc')
     parser.add_argument('--storage', type=str, default=None,
-                         help='Optuna storage URL, e.g. sqlite:///rl_models/optuna/study.db '
-                              '(default: in-memory — trials are lost if the process is interrupted)')
+                        help='Optuna storage URL, e.g. sqlite:///rl_models/optuna/study.db '
+                        '(default: in-memory — trials are lost if the process is interrupted)')
     parser.add_argument('--n-startup-trials', type=int, default=5,
-                         help='Random trials before TPE sampling / pruning kick in')
+                        help='Random trials before TPE sampling / pruning kick in')
     parser.add_argument('--world', type=str, default='pickplace_world.world',
-                         help='World file for the dedicated eval Gazebo instance this script '
-                              'launches (default: pickplace_world.world). The train env talks to '
-                              'whichever Gazebo world you already have running.')
+                        help='World file for the dedicated eval Gazebo instance this script '
+                        'launches (default: pickplace_world.world). The train env talks to '
+                        'whichever Gazebo world you already have running.')
 
     args, _ = parser.parse_known_args()
     os.makedirs(args.save_dir, exist_ok=True)
@@ -231,7 +235,7 @@ def main():
         yaml.safe_dump({args.algo: best_params}, f, default_flow_style=False)
     print(f"\nBest hyperparameters written to {best_hparams_path}")
     if net_arch:
-        print(f"Best net_arch: {net_arch} (not written — set manually via agent_factory.policy_kwargs_for "
+        print(f"Best net_arch: {net_arch} (not written — set manually via agent_factory.policy_kwargs_for "  # noqa: E501
               f"or pass --net-arch-equivalent options to train_rl.py once supported)")
     print("Review before merging into config/algo_hparams.yaml — these were found on a short "
           "single-stage budget and are a starting point, not a validated full-training config.")

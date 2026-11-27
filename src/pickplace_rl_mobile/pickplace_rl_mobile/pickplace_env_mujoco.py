@@ -61,7 +61,8 @@ _OBJECT_HALF_SIZE = 0.0325  # 6.5cm cube, matches DomainRandomizer's default obj
 _MAX_LINEAR_SPEED = 2.0  # m/s
 _MAX_ANGULAR_SPEED = 3.14  # rad/s
 _LINEAR_ACCEL = 0.08  # m/s^2, wheel_radius * wheel_acceleration
-_ANGULAR_ACCEL = 2 * 0.08 * 1.0 / 0.41  # rad/s^2, 2*wheel_radius*wheel_acceleration/wheel_separation
+# rad/s^2, 2*wheel_radius*wheel_acceleration/wheel_separation
+_ANGULAR_ACCEL = 2 * 0.08 * 1.0 / 0.41
 
 
 _WHEEL_RADIUS = 0.08   # mobile_ur3.urdf drive wheels (visual only here)
@@ -131,7 +132,7 @@ def _build_scene_spec() -> mujoco.MjSpec:
     </body>
   </worldbody>
 </mujoco>
-'''
+'''  # noqa: E501
     return mujoco.MjSpec.from_string(scene_xml)
 
 

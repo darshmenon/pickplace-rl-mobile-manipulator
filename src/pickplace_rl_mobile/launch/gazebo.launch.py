@@ -3,7 +3,7 @@
 import os
 import re
 from launch import LaunchDescription
-from launch.actions import AppendEnvironmentVariable, IncludeLaunchDescription, TimerAction, OpaqueFunction
+from launch.actions import AppendEnvironmentVariable, IncludeLaunchDescription, TimerAction, OpaqueFunction  # noqa: E501
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -102,9 +102,9 @@ def generate_launch_description():
     world_arg = DeclareLaunchArgument(
         'world', default_value='pickplace_world.world',
         description='World SDF filename under worlds/ (e.g. pickplace_world.world, '
-                     'pickplace_world_obstacles.world, pickplace_world_clutter.world, '
-                     'pickplace_world_warehouse.world — same task objects, warehouse dressing '
-                     'for demos/screenshots; slower to load, avoid for training)'
+        'pickplace_world_obstacles.world, pickplace_world_clutter.world, '
+        'pickplace_world_warehouse.world — same task objects, warehouse dressing '
+        'for demos/screenshots; slower to load, avoid for training)'
     )
 
     pkg_dir = get_pickplace_share_dir()
@@ -213,7 +213,8 @@ def generate_launch_description():
         arguments=[
             '/cmd_vel@geometry_msgs/msg/Twist]gz.msgs.Twist',
             '/odom@nav_msgs/msg/Odometry[gz.msgs.Odometry',
-            '/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock',  # simulated time for slam_toolbox and Nav2
+            # simulated time for slam_toolbox and Nav2
+            '/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock',
             '/joint_states@sensor_msgs/msg/JointState[gz.msgs.Model',
             '/shoulder_pan_joint/cmd_vel@std_msgs/msg/Float64]gz.msgs.Double',
             '/shoulder_lift_joint/cmd_vel@std_msgs/msg/Float64]gz.msgs.Double',
@@ -222,9 +223,11 @@ def generate_launch_description():
             '/wrist_2_joint/cmd_vel@std_msgs/msg/Float64]gz.msgs.Double',
             '/wrist_3_joint/cmd_vel@std_msgs/msg/Float64]gz.msgs.Double',
             '/finger_joint/cmd_vel@std_msgs/msg/Float64]gz.msgs.Double',
-            # Side camera for visual verification (other camera/lidar bridges stay off during RL training)
+            # Side camera for visual verification (other camera/lidar bridges stay off during RL
+            # training)
             '/verify_cam@sensor_msgs/msg/Image[gz.msgs.Image',
-            '/scan@sensor_msgs/msg/LaserScan[gz.msgs.LaserScan',  # lidar, for SLAM and Nav2 (needs the sensors system)
+            # lidar, for SLAM and Nav2 (needs the sensors system)
+            '/scan@sensor_msgs/msg/LaserScan[gz.msgs.LaserScan',
             # TF
             '/tf@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V',
             '/tf_static@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V',

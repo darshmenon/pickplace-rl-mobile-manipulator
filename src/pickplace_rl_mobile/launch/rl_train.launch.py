@@ -3,6 +3,7 @@ from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
+
 def _make_train_node(context):
     args = [
         '--timesteps', LaunchConfiguration('timesteps').perform(context),
@@ -26,7 +27,7 @@ def _make_train_node(context):
     if LaunchConfiguration('adaptive_curriculum').perform(context).lower() in ('true', '1'):
         args.append('--adaptive-curriculum')
 
-    if LaunchConfiguration('adaptive_domain_randomization').perform(context).lower() in ('true', '1'):
+    if LaunchConfiguration('adaptive_domain_randomization').perform(context).lower() in ('true', '1'):  # noqa: E501
         args.append('--adaptive-domain-randomization')
         args.extend(['--adr-step', LaunchConfiguration('adr_step').perform(context)])
 
@@ -75,7 +76,7 @@ def generate_launch_description():
     adaptive_curriculum_arg = DeclareLaunchArgument(
         'adaptive_curriculum',
         default_value='false',
-        description='Advance curriculum stages on reward-plateau detection instead of fixed thresholds only'
+        description='Advance curriculum stages on reward-plateau detection instead of fixed thresholds only'  # noqa: E501
     )
     eval_freq_arg = DeclareLaunchArgument(
         'eval_freq',
@@ -100,7 +101,7 @@ def generate_launch_description():
     adaptive_domain_randomization_arg = DeclareLaunchArgument(
         'adaptive_domain_randomization',
         default_value='false',
-        description='Widen/narrow domain randomization (friction, mass, action/perception noise) on eval performance'
+        description='Widen/narrow domain randomization (friction, mass, action/perception noise) on eval performance'  # noqa: E501
     )
     adr_step_arg = DeclareLaunchArgument(
         'adr_step',

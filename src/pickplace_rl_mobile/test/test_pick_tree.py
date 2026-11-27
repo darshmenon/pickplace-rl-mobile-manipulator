@@ -55,5 +55,7 @@ def test_arrival_tolerances():
     assert stage()[0]
     assert not arrival_check(lambda: (0.2, 0.0, 0.0), (0.0, 0.0))()[0]
     # yaw wraps at +-pi: 0.1 rad apart across the seam is inside a 0.3 rad tolerance
-    assert arrival_check(lambda: (0.0, 0.0, math.pi - 0.05), (0.0, 0.0), -math.pi + 0.05, yaw_tol=0.3)()[0]
-    assert not arrival_check(lambda: (0.0, 0.0, math.pi - 0.1), (0.0, 0.0), -math.pi + 0.5, yaw_tol=0.3)()[0]
+    assert arrival_check(lambda: (0.0, 0.0, math.pi - 0.05),
+                         (0.0, 0.0), -math.pi + 0.05, yaw_tol=0.3)()[0]
+    assert not arrival_check(lambda: (0.0, 0.0, math.pi - 0.1),
+                             (0.0, 0.0), -math.pi + 0.5, yaw_tol=0.3)()[0]

@@ -76,7 +76,7 @@ class SafetyGuard(Node):
         rate = self.get_parameter('monitor_rate').value
         self.timer = self.create_timer(1.0 / rate, self.monitor_safety)
 
-        self.get_logger().info('Safety Guard initialized — monitoring joint limits, workspace, obstacles')
+        self.get_logger().info('Safety Guard initialized — monitoring joint limits, workspace, obstacles')  # noqa: E501
 
     def joint_callback(self, msg):
         """Update joint positions."""
@@ -183,7 +183,7 @@ class SafetyGuard(Node):
         violations = []
         if self.min_lidar_distance < self.min_obstacle_dist:
             violations.append(
-                f'Obstacle too close (dist={self.min_lidar_distance:.2f}m < {self.min_obstacle_dist}m)')
+                f'Obstacle too close (dist={self.min_lidar_distance:.2f}m < {self.min_obstacle_dist}m)')  # noqa: E501
         return violations
 
     def emergency_stop(self):

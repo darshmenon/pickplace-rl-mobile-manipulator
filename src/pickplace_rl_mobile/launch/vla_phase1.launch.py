@@ -5,8 +5,9 @@ from launch.actions import IncludeLaunchDescription, TimerAction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch_ros.actions import Node
 
+
 def generate_launch_description():
-    pkg_path = get_package_share_directory('pickplace_rl_mobile')
+    pkg_path = get_package_share_directory('pickplace_rl_mobile')  # noqa: F841
     moveit_config_path = get_package_share_directory('moveit_config')
 
     return LaunchDescription([

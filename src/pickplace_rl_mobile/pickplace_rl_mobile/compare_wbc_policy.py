@@ -13,7 +13,7 @@ import os
 
 # Must precede the stable_baselines3 import (see train_mujoco.py).
 import torch
-import torch._dynamo
+import torch._dynamo  # noqa: F401
 
 import numpy as np
 from stable_baselines3 import PPO, SAC
@@ -29,7 +29,8 @@ def _load_policy(path, algo, vecnorm=None):
     model = _ALGOS[algo].load(path, device='cpu')
     d, base = os.path.dirname(path), os.path.basename(path)
     candidates = [vecnorm] if vecnorm else []
-    # ppo_40000_steps.zip -> ppo_vecnormalize_40000_steps.pkl, ppo_model.zip -> ppo_vecnormalize.pkl
+    # ppo_40000_steps.zip -> ppo_vecnormalize_40000_steps.pkl, ppo_model.zip ->
+    # ppo_vecnormalize.pkl
     if base.endswith('_steps.zip'):
         prefix, steps = base[:-len('_steps.zip')].rsplit('_', 1)
         candidates.append(os.path.join(d, f'{prefix}_vecnormalize_{steps}_steps.pkl'))
@@ -101,7 +102,8 @@ def main():
         model, vn = _load_policy(path, args.algo, args.vecnorm)
         for wb in (True, False):
             penv = PickPlaceEnvMuJoCo(enable_assist=False, whole_body=wb, curriculum_stage=0)
-            rows = [run_policy_episode(penv, model, vn, args.seed + i) for i in range(args.episodes)]
+            rows = [run_policy_episode(penv, model, vn, args.seed + i)
+                    for i in range(args.episodes)]
             results.append(summarize(f'{os.path.relpath(path)} whole_body={wb}', rows))
 
     for r in results:
