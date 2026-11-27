@@ -16,7 +16,7 @@ A mobile manipulator that learns pick-and-place with **RL + a scripted pre-grasp
   <img src="./images/gazebo_pickplace.gif" width="49%" alt="Recorded Gazebo run of the whole-body controller attempting the pick and place">
 </p>
 <p align="center"><b>MuJoCo</b> &nbsp;·&nbsp; <b>Gazebo</b></p>
-<p align="center"><sub>Left: whole-body controller in MuJoCo (20/20 on seeds 100 to 119). Right: a recorded Gazebo run of the same controller. Real-pose pick success in Gazebo is not yet demonstrated, see <a href="#gazebo">Gazebo</a>.</sub></p>
+<p align="center"><sub>Left: whole-body controller in MuJoCo (20/20 on seeds 100 to 119, success judged on gripper position after a lift, not on where the cube ends up). Right: a recorded Gazebo run of the same controller. Real-pose pick success in Gazebo is not yet demonstrated, see <a href="#gazebo">Gazebo</a>.</sub></p>
 
 **Contents:** [Highlights](#highlights) · [Quick start](#quick-start) · [WBC and imitation](#whole-body-controller-and-imitation) · [Residual RL](#residual-rl-on-the-cloned-policy) · [Gazebo](#gazebo) · [RL system](#rl-system) · [Architecture](#architecture) · [Launch guide](#launch-guide) · [Training](#training)
 
@@ -27,7 +27,7 @@ A mobile manipulator that learns pick-and-place with **RL + a scripted pre-grasp
 **Learning**
 - **No motion planning in the RL loop** — one TQC policy controls 6 arm joints, gripper and base together
 - **Phase-based curriculum** — 5 phases, milestone bonuses (+100 to +1000), retreat penalised 3–4× harsher than approach
-- **Residual RL on a frozen clone, honestly reported** — a capped, penalised residual on the WBC-cloned actor, resumable and scored on 50 held-out seeds. It did not beat the clone (0.92) in any run, and the README table shows why
+- **Residual RL on a frozen clone, honestly reported** — a capped, penalised residual on the WBC-cloned actor, resumable and scored on 50 held-out seeds. A gain over the clone (0.92) is not established, and the README table shows why
 
 **Verification**
 - **Ground-truth checks** — Gazebo picks are judged by the real cube pose, not the controller's estimate, which exposed "place complete" logs that never moved the cube
@@ -82,6 +82,8 @@ python3 -m pickplace_rl_mobile.compare_wbc_policy --episodes 8
 python3 -m pickplace_rl_mobile.collect_demos --episodes 160 --workers 16
 python3 -m pickplace_rl_mobile.bc_finetune --demos demos/wbc_pinch.npz --bc-steps 16000
 ```
+
+> **What "success" means in the MuJoCo tables.** An episode counts when, after the cube has been lifted at least 3 cm, the gripper opens with the grasp point within 8 cm of the target. The cube's position is not checked at that point, and the target (0.6, 0.5) lies 25 cm past the platform edge with nothing under it. These counts are therefore not evidence that the cube was placed.
 
 **Results** (MuJoCo, seeds 100–119, episodes run back to back, 400-step limit):
 
@@ -138,7 +140,7 @@ Plain, BC-anchored and uncapped residual online fine-tuning collapsed the policy
 | Same, frozen for 60k | 0.87 while frozen, 0.00 right after unfreezing, 0.44 held-out at 100k |
 | Same, frozen for 30k, actor lr 1e-5, one actor step per 4 | 0.90 right after unfreezing, then 0.07 to 0.83, 0.48 held-out at 100k |
 
-None of these beat the clone on unseen seeds. On 50 held-out seeds the clone scores 0.92 and the best residual snapshots 0.88 to 0.98. The high scores come from frozen or barely trained actors, so they are seed noise, not learning. The clone stays the best policy and the residual is reported as a negative result.
+Some snapshots scored above the clone on the same 50 held-out seeds (1.00 against 0.92 for a 75k-step snapshot of one run and a 40k-step snapshot of another), and others below it (final models of two later runs: 0.44 and 0.48). The higher ones were picked after scoring several snapshots on those seeds, so a gain over the clone is not established. The clone stays the best policy and the residual is reported as a negative result.
 
 What the runs show: a longer critic warm-up made the collapse worse, and a slower actor only delayed it. Selecting checkpoints on a few evaluation seeds is misleading, so use at least 50 held-out seeds (`--seed-start`). Ideas not yet tried are a conservative critic and a pull of the residual toward zero.
 
