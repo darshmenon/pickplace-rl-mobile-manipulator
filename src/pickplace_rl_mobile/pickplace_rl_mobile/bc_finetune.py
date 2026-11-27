@@ -25,7 +25,7 @@ import numpy as np
 from sb3_contrib import TQC
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.env_util import make_vec_env
-from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
+from stable_baselines3.common.vec_env import SubprocVecEnv, VecNormalize
 
 from pickplace_rl_mobile.pickplace_env_mujoco import PickPlaceEnvMuJoCo
 
@@ -67,12 +67,37 @@ def behavior_clone(model, venv, demos, steps=8000, batch=512, lr=1e-3):
     for i in range(steps):
         idx = torch.randint(0, n, (batch,))
         loss = torch.nn.functional.mse_loss(actor(obs[idx], deterministic=True), act[idx])
-        opt.zero_grad(); loss.backward(); opt.step()
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
         if i % 2000 == 0 or i == steps - 1:
             print(f'  BC step {i} loss {loss.item():.5f}', flush=True)
 
 
-def dagger(model, venv, demos, iters, eps, max_steps, bc_steps, eval_seeds, beta0=0.5, seed_start=5000, lr=1e-3, save_dir=None):
+def in_corner(seed):
+    """Cube start in the far corner (x >= 0.612, |y| >= 0.018), where DAgger-2 stalls at descend.
+
+    Mirrors the start sampler in PickPlaceEnvBase.reset (no randomizer): 14.5% of seeds land here.
+    """
+    rng = np.random.default_rng(seed)
+    x, y = 0.6 + rng.uniform(-0.03, 0.03), rng.uniform(-0.03, 0.03)
+    return x >= 0.612 and abs(y) >= 0.018
+
+
+def pick_seeds(start, n, corner_frac):
+    """n consecutive-ish seeds from `start`, with round(corner_frac * n) of them in the corner."""
+    want_corner = int(round(corner_frac * n))
+    seeds, n_corner, s = [], 0, start
+    while len(seeds) < n:
+        c = in_corner(s)
+        if (c and n_corner < want_corner) or (not c and len(seeds) - n_corner < n - want_corner):
+            seeds.append(s)
+            n_corner += c
+        s += 1
+    return seeds
+
+
+def dagger(model, venv, demos, iters, eps, max_steps, bc_steps, eval_seeds, beta0=0.5, seed_start=5000, lr=1e-3, save_dir=None, corner_frac=None):  # noqa: E501
     """Roll out the learner, let the whole-body controller label every visited
     state, aggregate, and retrain. Fixes the drift that plain BC suffers from."""
     from pickplace_rl_mobile.wbc_baseline import WholeBodyController
@@ -86,8 +111,11 @@ def dagger(model, venv, demos, iters, eps, max_steps, bc_steps, eval_seeds, beta
         beta = beta0 * (0.5 ** it)
         new = {k: [] for k in keys}
         wins = 0
-        for e in range(eps):
-            seed = seed_start + it * eps + e
+        if corner_frac is None:
+            round_seeds = [seed_start + it * eps + e for e in range(eps)]
+        else:  # enrich the round with corner cubes; each round gets its own seed block
+            round_seeds = pick_seeds(seed_start + it * 10 * eps, eps, corner_frac)
+        for seed in round_seeds:
             obs, _ = env.reset(seed=seed)
             ctrl.reset()
             for _ in range(max_steps):
@@ -137,7 +165,8 @@ def evaluate(model, venv, seeds, max_steps=400):
             obs, _, term, trunc, info = env.step(act[0])
             done, n = term or trunc, n + 1
         ok += bool(info.get('is_success'))
-        phases.append(info.get('max_phase', 0)); steps.append(n)
+        phases.append(info.get('max_phase', 0))
+        steps.append(n)
     return ok / len(seeds), float(np.mean(phases)), float(np.mean(steps))
 
 
@@ -169,22 +198,26 @@ def main():
     p.add_argument('--bc-steps', type=int, default=8000)
     p.add_argument('--warmup-steps', type=int, default=3000)
     p.add_argument('--stats-demos', default=None,
-                   help='demos whose statistics fix the obs normalisation (use the original set when resuming)')
+                   help='demos whose statistics fix the obs normalisation (use the original set when resuming)')  # noqa: E501
     p.add_argument('--init-model', default=None, help='resume from this TQC zip (skips plain BC)')
     p.add_argument('--dagger-beta', type=float, default=0.5)
     p.add_argument('--dagger-iters', type=int, default=0)
     p.add_argument('--dagger-eps', type=int, default=16)
     p.add_argument('--dagger-seed-start', type=int, default=5000,
                    help='first rollout seed (keep clear of the benchmark seeds 5000-5199)')
-    p.add_argument('--dagger-lr', type=float, default=1e-3, help='BC learning rate for each DAgger retrain')
+    p.add_argument('--dagger-lr', type=float, default=1e-3,
+                   help='BC learning rate for each DAgger retrain')
     p.add_argument('--dagger-max-steps', type=int, default=400)
+    p.add_argument('--dagger-corner-frac', type=float, default=None,
+                   help='share of each round from far-corner cubes (default none)')
     p.add_argument('--finetune-steps', type=int, default=0)
     p.add_argument('--n-envs', type=int, default=8)
     p.add_argument('--bc-weight', type=float, default=0.0,
-                   help='weight of a behaviour-cloning loss added to every actor update during fine-tuning')
-    p.add_argument('--ft-lr', type=float, default=1e-5, help='learning rate for online fine-tuning')
+                   help='weight of a behaviour-cloning loss added to every actor update during fine-tuning')  # noqa: E501
+    p.add_argument('--ft-lr', type=float, default=1e-5,
+                   help='learning rate for online fine-tuning')
     p.add_argument('--ft-ent', type=float, default=1e-3,
-                   help='fixed entropy coefficient for online fine-tuning (auto-tuning pulls the cloned actor apart)')
+                   help='fixed entropy coefficient for online fine-tuning (auto-tuning pulls the cloned actor apart)')  # noqa: E501
     p.add_argument('--eval-seeds', type=int, default=8)
     p.add_argument('--eval-every', type=int, default=10_000)
     args = p.parse_args()
@@ -215,7 +248,9 @@ def main():
         print('stage 1b DAgger', flush=True)
         demos = dagger(model, venv, demos, args.dagger_iters, args.dagger_eps,
                        args.dagger_max_steps, args.bc_steps // 2, eval_seeds,
-                       beta0=args.dagger_beta, seed_start=args.dagger_seed_start, lr=args.dagger_lr, save_dir=args.save_dir)
+                       beta0=args.dagger_beta, seed_start=args.dagger_seed_start,
+                       lr=args.dagger_lr, save_dir=args.save_dir,
+                       corner_frac=args.dagger_corner_frac)
         model.save(os.path.join(args.save_dir, 'tqc_dagger'))
         np.savez_compressed(os.path.join(args.save_dir, 'demos_dagger.npz'), **demos)
 
@@ -228,15 +263,18 @@ def main():
             p_.requires_grad_(False)
         model._n_updates = 0
         from stable_baselines3.common.logger import configure
-        model.set_logger(configure(None, ['stdout']))  # train() logs, and learn() has not set one up yet
+        # train() logs, and learn() has not set one up yet
+        model.set_logger(configure(None, ['stdout']))
         model.policy.set_training_mode(True)
         chunk = 1000
         for done in range(0, args.warmup_steps, chunk):
             model.train(gradient_steps=min(chunk, args.warmup_steps - done), batch_size=256)
-            print(f'  warm-up {min(done + chunk, args.warmup_steps)}/{args.warmup_steps}', flush=True)
+            print(
+                f'  warm-up {min(done + chunk, args.warmup_steps)}/{args.warmup_steps}', flush=True)  # noqa: E501
         for p_ in model.actor.parameters():
             p_.requires_grad_(True)
-        model.lr_schedule = lambda _: args.ft_lr  # gentle online fine-tuning, the schedule is what sets the lr
+        # gentle online fine-tuning, the schedule is what sets the lr
+        model.lr_schedule = lambda _: args.ft_lr
         import torch as th
         model.ent_coef_optimizer = None  # train() falls back to the fixed ent_coef_tensor
         model.ent_coef_tensor = th.tensor(float(args.ft_ent), device=model.device)
@@ -246,13 +284,16 @@ def main():
         if args.bc_weight > 0:
             # anchor the actor to the demonstrations: add a BC gradient to each actor step
             actor = model.policy.actor
-            demo_obs = torch.as_tensor(venv.normalize_obs(demos['obs']), dtype=torch.float32, device=model.device)
-            demo_act = torch.as_tensor(demos['act_clean'], dtype=torch.float32, device=model.device)
+            demo_obs = torch.as_tensor(venv.normalize_obs(
+                demos['obs']), dtype=torch.float32, device=model.device)
+            demo_act = torch.as_tensor(
+                demos['act_clean'], dtype=torch.float32, device=model.device)
             sgd_step = actor.optimizer.step
 
             def step_with_bc(*a, **kw):
                 idx = torch.randint(0, len(demo_obs), (256,), device=model.device)
-                bc = torch.nn.functional.mse_loss(actor(demo_obs[idx], deterministic=True), demo_act[idx])
+                bc = torch.nn.functional.mse_loss(
+                    actor(demo_obs[idx], deterministic=True), demo_act[idx])
                 (args.bc_weight * bc).backward()
                 return sgd_step(*a, **kw)
             actor.optimizer.step = step_with_bc
