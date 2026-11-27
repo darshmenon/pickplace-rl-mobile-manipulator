@@ -188,7 +188,7 @@
     </plugin>
     <plugin filename="gz-sim-odometry-publisher-system" name="gz::sim::systems::OdometryPublisher">
       <odom_frame>odom</odom_frame>
-      <robot_base_frame>chassis_link</robot_base_frame>
+      <robot_base_frame>dummy_root</robot_base_frame>
       <odom_topic>/odom</odom_topic>
       <tf_topic>/tf</tf_topic>
       <odom_publish_frequency>50</odom_publish_frequency>
@@ -233,6 +233,7 @@
   </joint>
   <gazebo reference="lidar_link">
     <sensor name="lidar" type="gpu_lidar">
+      <gz_frame_id>lidar_link</gz_frame_id>
       <update_rate>10.0</update_rate>
       <always_on>true</always_on>
       <visualize>true</visualize>
@@ -907,6 +908,10 @@
     </material>
   </gazebo>
   <gazebo reference="left_inner_finger">
+    <!-- gz sim drops mu1/mu2 given on the *_pad links (empty friction block in the converted SDF), so
+         the pad friction is set here on the finger link that owns the pad collision -->
+    <mu1>2.0</mu1>
+    <mu2>2.0</mu2>
     <material>
       <ambient>0.15 0.15 0.15 1</ambient>
       <diffuse>0.2 0.2 0.2 1</diffuse>
@@ -914,6 +919,8 @@
     </material>
   </gazebo>
   <gazebo reference="right_inner_finger">
+    <mu1>2.0</mu1>
+    <mu2>2.0</mu2>
     <material>
       <ambient>0.15 0.15 0.15 1</ambient>
       <diffuse>0.2 0.2 0.2 1</diffuse>
