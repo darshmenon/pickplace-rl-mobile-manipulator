@@ -28,6 +28,7 @@ setup(
         ]),
         ('share/' + package_name + '/worlds', [
             'worlds/pickplace_world.world',
+            'worlds/pickplace_world_reach.world',
             'worlds/pickplace_world_obstacles.world',
             'worlds/pickplace_world_clutter.world',
             'worlds/pickplace_world_warehouse.world',
@@ -43,7 +44,7 @@ setup(
     zip_safe=True,
     maintainer='Darsh Menon',
     maintainer_email='darshmenon02@gmail.com',
-    description='Pick-and-place RL mobile manipulator with perception, Nav2, and safety',   
+    description='Pick-and-place RL mobile manipulator with perception, Nav2, and safety',
     license='MIT',
     tests_require=['pytest'],
     entry_points={
