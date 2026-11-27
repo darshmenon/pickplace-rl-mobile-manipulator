@@ -29,10 +29,11 @@ from std_msgs.msg import String
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
 from pickplace_rl_mobile.cube_slot import CubeFollower
-from pickplace_rl_mobile.grasp_check import GraspTracker, cube_lifted, is_held
+from pickplace_rl_mobile.grasp_check import (
+    GraspTracker, ReleaseSequence, cube_lifted, is_held)
 from pickplace_rl_mobile.pickplace_env_mujoco import PickPlaceEnvMuJoCo
 from pickplace_rl_mobile.wbc_baseline import (
-    WholeBodyController, _ACTION_TO_VEL, _ARM_DT, _ARM_MAX_VEL, _LIFT_Z)
+    WholeBodyController, _ACTION_TO_VEL, _ARM_DT, _ARM_MAX_VEL, _DOWN, _LIFT_Z)
 
 _CMD_LEAD = 0.15  # rad the arm command may run ahead of the measured joints
 _ARM_JOINT_NAMES = [
@@ -117,6 +118,7 @@ class WbcNode(Node):
         self.phase = 1
         self.closed_ticks = 0
         self.done = False
+        self.release = None  # set once the controller decides to let go at the target
 
         self.create_subscription(JointState, '/joint_states', self._on_joints, 10)
         self.create_subscription(Odometry, '/odom', self._on_odom, 10)
@@ -197,7 +199,8 @@ class WbcNode(Node):
 
     def _update_phase(self):
         pinch = self.env.data.site_xpos[self.ctrl.pinch_id]
-        if not (self.use_perception or self.gt_object) and self.phase >= 3:
+        if (not (self.use_perception or self.gt_object) and self.phase >= 3
+                and self.release is None):
             # no cube pose feed: once grasped, the cube travels with the gripper
             self.object_pos = pinch.copy()
         # fingers closed AND the cube between them (closing on air also reads as closed)
@@ -253,6 +256,9 @@ class WbcNode(Node):
         self._sync_shadow()
         self._update_phase()
         self.env.current_phase = self.phase
+        if self.release is not None:
+            self._tick_release()
+            return
         a = self.ctrl.act()
         # Square the pad gap with the cube faces. The gap runs along the tool x axis, which the
         # shoulder pan leaves ~23 deg off; across a square cube's corners the 9.2 cm opening
@@ -275,15 +281,48 @@ class WbcNode(Node):
                 self._hold_q = self.q.copy()
         else:
             self._hold_q = None
-        if self.phase == 5 and a[6] < 0 and self.finger < 0.1:
-            self.done = True
-            self._stop()
-            if self.tracker.placed(self.object_pos, self.target):
-                self.get_logger().info('place complete')
-            else:
-                self.get_logger().warn('place NOT confirmed by the cube pose (cube not at target)')
+        if self.phase == 5 and a[6] < 0:
+            # latch: from here the gripper stays open and the controller is not asked again
+            self.release = ReleaseSequence(
+                self.env.data.site_xpos[self.ctrl.pinch_id], self.tracker.start_pos[2])
+            self.get_logger().info('release: opening')
+            self._tick_release()
             return
         self._publish(a)
+
+    def _tick_release(self):
+        pinch = self.env.data.site_xpos[self.ctrl.pinch_id]
+        before = self.release.stage
+        stage = self.release.step(self.finger, self.object_pos, pinch)
+        if stage != before:
+            self.get_logger().info(f'release: {stage} pinch={np.round(pinch, 3).tolist()} '
+                                   f'cube={np.round(self.object_pos, 4).tolist()}')
+        a = np.zeros(9, dtype=np.float32)
+        if stage == 'retract':
+            qd = self.ctrl._solve(self.release.target - pinch, _DOWN, posture_gain=0.0,
+                                  base_locked=True)
+            a = self.ctrl._to_action(qd, -1.0, 5)
+            a[5] = 0.0
+            a[7:] = 0.0
+            self._hold_q = None
+        elif self._hold_q is None or stage != before:
+            self._hold_q = self.q.copy()  # stay put while opening and while the cube settles
+        a[6] = -1.0
+        self._publish(a)
+        if stage == 'done':
+            self.done = True
+            self._stop()
+            self._report_place()
+
+    def _report_place(self):
+        if not (self.use_perception or self.gt_object):
+            self.get_logger().warn('place NOT confirmed (no cube pose feed to check it)')
+        elif not self.release.ok:
+            self.get_logger().warn(f'place NOT confirmed by the cube pose ({self.release.reason})')
+        elif not self.tracker.placed(self.object_pos, self.target):
+            self.get_logger().warn('place NOT confirmed by the cube pose (cube not at target)')
+        else:
+            self.get_logger().info('place complete')
 
     def _publish(self, a):
         vel = np.clip(_ACTION_TO_VEL * a[:6], -_ARM_MAX_VEL, _ARM_MAX_VEL)

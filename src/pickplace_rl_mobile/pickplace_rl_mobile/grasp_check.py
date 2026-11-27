@@ -1,6 +1,8 @@
-"""Grasp and place verification from the real object pose, shared by the env, the WBC node and any BT node.
+"""Grasp and place verification from the real object pose, shared by the env, the WBC node and any
+BT node.
 
-A "place complete" log line is not evidence: once the log said so while the cube had never moved. These
+A "place complete" log line is not evidence: once the log said so while the cube had never moved.
+These
 checks only trust the measured cube pose, never the controller's own phase counter.
 """
 
@@ -10,6 +12,11 @@ LIFT_RISE = 0.04       # cube must rise this far above where it was grasped
 HELD_XY = 0.03         # pads centred on the cube within this horizontal distance
 HELD_Z = 0.025         # and level with it within this vertical distance
 PLACE_XY = 0.10        # a placed cube lies within this of the target
+OPEN_FINGER = 0.05     # finger_joint reading below this = gripper open
+RETRACT_RISE = 0.10    # pinch rises this far after opening, well clear of the cube top
+REST_Z_TOL = 0.004     # a released cube lies flat: centre within this of its resting height
+STILL_TOL = 0.002      # and moves less than this over the last STILL_TICKS control ticks
+STILL_TICKS = 5
 
 
 def is_held(finger, cube_pos, pinch_pos, finger_min, finger_max, xy_tol=HELD_XY, z_tol=HELD_Z):
@@ -30,10 +37,64 @@ def place_confirmed(cube_pos, target_pos, cube_start_pos, xy_tol=PLACE_XY, min_t
     The travel term rejects the incident where the cube was never lifted: it was already near the
     target (or never left its start), and the controller still reported a finished place.
     """
-    cube, target, start = (np.asarray(v, dtype=float) for v in (cube_pos, target_pos, cube_start_pos))
+    cube, target, start = (np.asarray(v, dtype=float)
+                           for v in (cube_pos, target_pos, cube_start_pos))
     at_target = np.linalg.norm(cube[:2] - target[:2]) < xy_tol
     travelled = np.linalg.norm(cube[:2] - start[:2]) >= min_travel
     return bool(at_target and travelled)
+
+
+class ReleaseSequence:
+    """Open the gripper, retract straight up, then wait for the cube to come to rest.
+
+    Call `step` once per control tick. `stage` goes open -> retract -> settle -> done, and each of
+    the first three gives up after `max_ticks` so a stuck arm ends in a failure, not a hang.
+    `ok` is True only if the gripper opened, got clear, and the cube is flat and still.
+    """
+
+    def __init__(self, pinch_pos, rest_z, max_ticks=50):
+        self.target = np.asarray(pinch_pos, dtype=float) + [0.0, 0.0, RETRACT_RISE]
+        self.rest_z = float(rest_z)
+        self.max_ticks = max_ticks
+        self.stage = 'open'
+        self.ok = False
+        self.reason = ''
+        self._ticks = 0
+        self._recent = []
+
+    def _next(self, stage):
+        self.stage, self._ticks = stage, 0
+
+    def _fail(self, reason):
+        self.reason = reason
+        self._next('done')
+
+    def step(self, finger, cube_pos, pinch_pos):
+        if self.stage == 'done':
+            return self.stage
+        self._ticks += 1
+        late = self._ticks >= self.max_ticks
+        if self.stage == 'open':
+            if finger < OPEN_FINGER:
+                self._next('retract')
+            elif late:
+                self._fail('gripper did not open')
+        elif self.stage == 'retract':
+            if pinch_pos[2] >= self.target[2] - 0.02:
+                self._next('settle')
+            elif late:
+                self._fail('gripper did not retract')
+        else:
+            self._recent = (self._recent + [np.array(cube_pos, dtype=float)])[-STILL_TICKS:]
+            flat = abs(cube_pos[2] - self.rest_z) <= REST_Z_TOL
+            still = (len(self._recent) == STILL_TICKS and
+                     max(np.linalg.norm(p - self._recent[-1]) for p in self._recent) < STILL_TOL)
+            if flat and still:
+                self.ok = True
+                self._next('done')
+            elif late:
+                self._fail('cube not at rest height' if not flat else 'cube still moving')
+        return self.stage
 
 
 class GraspTracker:
