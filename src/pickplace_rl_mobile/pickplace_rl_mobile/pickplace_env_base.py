@@ -33,8 +33,9 @@ _UR3_DH = [
 ]
 
 # UR3 joint limits (rad) — clamp targets to these to prevent windup
-_UR3_JOINT_LOW  = np.array([-2*np.pi, -2*np.pi, -np.pi,    -2*np.pi, -2*np.pi, -2*np.pi])
-_UR3_JOINT_HIGH = np.array([ 2*np.pi,  2*np.pi,  np.pi,     2*np.pi,  2*np.pi,  2*np.pi])
+_UR3_JOINT_LOW = np.array([-2*np.pi, -2*np.pi, -np.pi,    -2*np.pi, -2*np.pi, -2*np.pi])
+STEP_COST = 1.0  # reward lost every step, so waiting is never free
+_UR3_JOINT_HIGH = np.array([2*np.pi,  2*np.pi,  np.pi,     2*np.pi,  2*np.pi,  2*np.pi])
 
 # Height of the platform surface the pickup object rests on (m)
 _PLATFORM_TOP = 0.10
@@ -171,6 +172,7 @@ class PickPlaceEnvBase(gym.Env):
 
         self.current_phase = 0
         self.prev_distance = None
+        self._phi_best = {}
         self.prev_action = np.zeros(self.action_space.shape[0], dtype=np.float32)
         self._global_steps = 0  # total env steps across all episodes, used for assist annealing
         self._success_history = []  # rolling window for success rate logging
@@ -200,7 +202,7 @@ class PickPlaceEnvBase(gym.Env):
     # ------------------------------------------------------------------
 
     def _drive_arm(self, target_positions: np.ndarray, dt: float) -> None:
-        """Command the 6 arm joints toward target_positions (rad), to be reached over dt seconds."""
+        """Command the 6 arm joints toward target_positions (rad), to be reached over dt seconds."""  # noqa: E501
         raise NotImplementedError
 
     def _drive_gripper(self, target_open_frac: float) -> None:
@@ -216,14 +218,15 @@ class PickPlaceEnvBase(gym.Env):
         raise NotImplementedError
 
     def _refresh_state(self) -> None:
-        """Pull fresh joint_positions/joint_velocities/base_pose/real_object_pos from the backend."""
+        """Pull fresh joint_positions/joint_velocities/base_pose/real_object_pos from the backend."""  # noqa: E501
         raise NotImplementedError
 
     def _spawn_object(self, x, y, z) -> None:
         raise NotImplementedError
 
     def _respawn_object_randomized(self, x, y, z) -> float:
-        """Recreate the pickup object with this episode's randomized shape/size/mass/friction/color.
+        """Recreate the pickup object with this episode's randomized
+        shape/size/mass/friction/color.
         Returns the actual spawn z (may depend on randomized size)."""
         raise NotImplementedError
 
@@ -332,8 +335,10 @@ class PickPlaceEnvBase(gym.Env):
 
         desired_angle = float(np.arctan2(dy, dx))
         angle_err = desired_angle - btheta
-        while angle_err > np.pi:  angle_err -= 2 * np.pi
-        while angle_err < -np.pi: angle_err += 2 * np.pi
+        while angle_err > np.pi:
+            angle_err -= 2 * np.pi
+        while angle_err < -np.pi:
+            angle_err += 2 * np.pi
 
         # Turn first if badly misaligned, otherwise drive forward
         if abs(angle_err) > 0.4:
@@ -429,7 +434,7 @@ class PickPlaceEnvBase(gym.Env):
 
     def get_observation(self) -> np.ndarray:
         ee_pos = self.get_global_ee_pos()
-        true_obj_pos = self.real_object_pos if self.real_object_pos is not None else self.object_pos
+        true_obj_pos = self.real_object_pos if self.real_object_pos is not None else self.object_pos  # noqa: E501
         # Observation sees a perception estimate (noisy/latent), not ground truth —
         # reward and grasp-verification logic elsewhere still use true_obj_pos directly.
         obj_pos = (
@@ -462,8 +467,8 @@ class PickPlaceEnvBase(gym.Env):
         if self.observation_mode == 'legacy27':
             obs = np.concatenate([
                 full_obs[:22],   # joints, EE/object positions, ee_to_obj
-                full_obs[32:34], # grasped, phase
-                full_obs[34:37], # base pose
+                full_obs[32:34],  # grasped, phase
+                full_obs[34:37],  # base pose
             ]).astype(np.float32)
         else:
             obs = full_obs.astype(np.float32)
@@ -485,7 +490,8 @@ class PickPlaceEnvBase(gym.Env):
         for joint_name, multiplier in _GRIPPER_MIMIC_MULTIPLIERS.items():
             pos = self.get_joint_position(joint_name)
             snapshot[joint_name] = pos
-            snapshot[f'{joint_name}_tracking_error'] = abs(pos - finger * multiplier) if not np.isnan(pos) else np.nan
+            snapshot[f'{joint_name}_tracking_error'] = abs(
+                pos - finger * multiplier) if not np.isnan(pos) else np.nan
         return snapshot
 
     def wait(self, steps: int = 1, action: np.ndarray | None = None):
@@ -503,8 +509,12 @@ class PickPlaceEnvBase(gym.Env):
         return obs, reward, terminated, truncated, info
 
     def compute_reward(self):
-        reward = 0.0
+        reward = -STEP_COST
         terminated = False
+        # State bonuses (closeness, alignment, grip, lift height) go into phi. Only a new best phi
+        # of a phase is paid, so holding a pose, or leaving and regaining it, earns nothing.
+        phi = 0.0
+        phase_in = self.current_phase
 
         gripper_pos = self.joint_positions[6]  # finger_joint: 0=open, ~0.8=closed
         ee_global = self.get_global_ee_pos()
@@ -516,7 +526,8 @@ class PickPlaceEnvBase(gym.Env):
         # Use odom-based check: if base is no longer upright
         if len(self.joint_positions) > 0:
             # If the arm joints show extreme values, the robot likely tipped
-            max_joint_vel = np.max(np.abs(self.joint_velocities[:6])) if len(self.joint_velocities) >= 6 else 0
+            max_joint_vel = np.max(np.abs(self.joint_velocities[:6])) if len(
+                self.joint_velocities) >= 6 else 0
             if max_joint_vel > 10.0:  # abnormally high velocity = robot tumbling
                 return -500.0, True
 
@@ -537,7 +548,7 @@ class PickPlaceEnvBase(gym.Env):
             bx, by, btheta = self.base_pose
             dx = obj_pos[0] - bx
             dy = obj_pos[1] - by
-            dx_local =  dx * np.cos(btheta) + dy * np.sin(btheta)
+            dx_local = dx * np.cos(btheta) + dy * np.sin(btheta)
             dy_local = -dx * np.sin(btheta) + dy * np.cos(btheta)
             if abs(dx_local) < 0.225 and abs(dy_local) < 0.175:
                 return -300.0, True  # base crushed the object — end episode
@@ -562,20 +573,21 @@ class PickPlaceEnvBase(gym.Env):
             dist_combined = dist_z + dist_xy * 1.0
             if self.prev_distance is not None:
                 delta = self.prev_distance - dist_combined
-                reward += delta * 100.0 if delta > 0 else delta * 300.0  # 3× harsher when retreating
+                # 3× harsher when retreating
+                reward += delta * 100.0 if delta > 0 else delta * 300.0
             self.prev_distance = dist_combined
 
             # Proximity bonus: reward staying near the object (not just approaching)
             if dist_xy < 0.15:
-                reward += 5.0 * (1.0 - dist_xy / 0.15)
+                phi += 5.0 * (1.0 - dist_xy / 0.15)
 
             # Z-alignment bonus: reward being at the correct grasp height
             if dist_z < 0.05:
-                reward += 4.0 * (1.0 - dist_z / 0.05)
+                phi += 4.0 * (1.0 - dist_z / 0.05)
 
             # Extra bonus when BOTH xy and z are close simultaneously
             if dist_xy < 0.08 and dist_z < 0.05:
-                reward += 8.0
+                phi += 8.0
 
             # Penalise closing gripper during approach — it serves no purpose in phase 1
             if gripper_pos > self._grip_closing + 0.1:
@@ -603,33 +615,34 @@ class PickPlaceEnvBase(gym.Env):
             # Dense reward: guide EE toward object center
             if self.prev_distance is not None:
                 delta = self.prev_distance - dist_to_obj
-                reward += delta * 100.0 if delta > 0 else delta * 400.0  # 4× harsher when retreating
+                # 4× harsher when retreating
+                reward += delta * 100.0 if delta > 0 else delta * 400.0
             self.prev_distance = dist_to_obj
 
             # Proximity bonus: reward staying near object
             if dist_to_obj < 0.10:
-                reward += 8.0 * (1.0 - dist_to_obj / 0.10)
+                phi += 8.0 * (1.0 - dist_to_obj / 0.10)
 
             # Touch-range bonus: EE is at the object surface (~3cm = half cube side)
             if dist_to_obj < 0.04:
-                reward += 15.0 * (1.0 - dist_to_obj / 0.04)
+                phi += 15.0 * (1.0 - dist_to_obj / 0.04)
 
             # Very close bonus: within 3cm of center
             if dist_to_obj < 0.03:
-                reward += 10.0
+                phi += 10.0
 
             # Reward true side-grasp alignment explicitly so the policy doesn't
             # learn to close while hovering high or offset.
             if xy_dist < 0.05:
-                reward += 10.0 * (1.0 - xy_dist / 0.05)
+                phi += 10.0 * (1.0 - xy_dist / 0.05)
             if z_dist < 0.04:
-                reward += 8.0 * (1.0 - z_dist / 0.04)
+                phi += 8.0 * (1.0 - z_dist / 0.04)
             if xy_dist < 0.04 and z_dist < 0.03:
-                reward += 12.0
+                phi += 12.0
 
             # Reward gripper closing when already near object (actively encourage grasping)
             if gripper_pos > self._grip_closing and xy_dist < 0.04 and z_dist < 0.03:
-                reward += 8.0 * gripper_pos  # more reward the more closed the gripper
+                phi += 8.0 * gripper_pos  # more reward the more closed the gripper
 
             # Penalty for opening gripper when very close (don't retreat from grasp)
             if gripper_pos < 0.2 and dist_to_obj < 0.05:
@@ -651,7 +664,8 @@ class PickPlaceEnvBase(gym.Env):
                 self.grasp_verify_steps = 0
                 self.prev_distance = None
                 self.grasp_attempts += 1
-                reward += 100.0
+                if self.grasp_attempts == 1:
+                    reward += 100.0
             elif gripper_pos > self._grip_closed and dist_to_obj >= 0.08:
                 # Penalty scales with distance: closing far away = much worse than closing nearby
                 reward -= 0.5 + dist_to_obj * 5.0
@@ -675,7 +689,7 @@ class PickPlaceEnvBase(gym.Env):
             # Gives an immediate gradient to climb even before the object rises.
             ee_height_above_grasp = ee_global[2] - float(self.object_start_pos[2])
             if ee_height_above_grasp > 0:
-                reward += 15.0 * min(ee_height_above_grasp / 0.12, 1.0)
+                phi += 15.0 * min(ee_height_above_grasp / 0.12, 1.0)
 
             # Verify grasp: real object should rise with EE; if it stays on the floor, abort.
             # grasp_verify_steps increments unconditionally so the timeout fires even
@@ -690,7 +704,7 @@ class PickPlaceEnvBase(gym.Env):
                         self.grasp_verified = True
                         self.verified_grasps += 1
                         reward += 1000.0
-                    reward += max(0.0, 5.0 * (1.0 - obj_xy_err / 0.05))
+                    phi += max(0.0, 5.0 * (1.0 - obj_xy_err / 0.05))
             else:
                 # Fallback when the pose feed isn't delivering data:
                 # if EE is high and gripper closed, assume object was carried up.
@@ -706,7 +720,8 @@ class PickPlaceEnvBase(gym.Env):
                 self.object_grasped = False
                 self.current_phase = 2
                 self.prev_distance = None
-                return reward - 50.0, False
+                # larger than what a fresh approach and lift can earn back
+                return reward - 150.0, False
             dist_z = abs(ee_global[2] - 0.25)
             if self.prev_distance is not None:
                 delta = self.prev_distance - dist_z
@@ -714,7 +729,7 @@ class PickPlaceEnvBase(gym.Env):
             self.prev_distance = dist_z
             # Bonus for being near lift height
             if dist_z < 0.08:
-                reward += 5.0 * (1.0 - dist_z / 0.08)
+                phi += 5.0 * (1.0 - dist_z / 0.08)
             if self.grasp_verified and dist_z < 0.05:
                 self.current_phase = 4
                 self.prev_distance = None
@@ -734,9 +749,12 @@ class PickPlaceEnvBase(gym.Env):
             # Include angle-to-target penalty so base faces goal before placing
             angle_to_target = np.arctan2(target_xy[1] - base_xy[1], target_xy[0] - base_xy[0])
             angle_diff = angle_to_target - self.base_pose[2]
-            while angle_diff > np.pi:  angle_diff -= 2 * np.pi
-            while angle_diff < -np.pi: angle_diff += 2 * np.pi
-            dist_xy = np.linalg.norm(target_xy - ee_xy) + np.linalg.norm(target_xy - base_xy) + abs(angle_diff) * 0.3
+            while angle_diff > np.pi:
+                angle_diff -= 2 * np.pi
+            while angle_diff < -np.pi:
+                angle_diff += 2 * np.pi
+            dist_xy = np.linalg.norm(target_xy - ee_xy) + \
+                np.linalg.norm(target_xy - base_xy) + abs(angle_diff) * 0.3
             if self.prev_distance is not None:
                 reward += (self.prev_distance - dist_xy) * 50.0
             self.prev_distance = dist_xy
@@ -758,17 +776,17 @@ class PickPlaceEnvBase(gym.Env):
 
             # Proximity bonuses — mirror phase 2 structure
             if dist < 0.15:
-                reward += 8.0 * (1.0 - dist / 0.15)
+                phi += 8.0 * (1.0 - dist / 0.15)
             if dist_xy < 0.08:
-                reward += 10.0 * (1.0 - dist_xy / 0.08)
+                phi += 10.0 * (1.0 - dist_xy / 0.08)
             if dist_z < 0.05:
-                reward += 8.0 * (1.0 - dist_z / 0.05)
+                phi += 8.0 * (1.0 - dist_z / 0.05)
             if dist_xy < 0.06 and dist_z < 0.04:
-                reward += 12.0  # dual-align bonus
+                phi += 12.0  # dual-align bonus
 
             # Reward opening gripper only when correctly positioned
             if gripper_pos < self._grip_hold_min and dist < 0.10:
-                reward += 10.0 * (1.0 - gripper_pos / 0.3)
+                phi += 10.0 * (1.0 - gripper_pos / 0.3)
 
             # Penalise dropping early (opening while still far from target)
             if gripper_pos < self._grip_hold_min and dist > 0.15:
@@ -794,8 +812,10 @@ class PickPlaceEnvBase(gym.Env):
             bx, by, btheta = self.base_pose
             desired_angle = np.arctan2(ref_pos[1] - by, ref_pos[0] - bx)
             angle_err = desired_angle - btheta
-            while angle_err > np.pi:  angle_err -= 2 * np.pi
-            while angle_err < -np.pi: angle_err += 2 * np.pi
+            while angle_err > np.pi:
+                angle_err -= 2 * np.pi
+            while angle_err < -np.pi:
+                angle_err += 2 * np.pi
             if abs(angle_err) > 0.5:
                 reward -= abs(angle_err) * 0.2
 
@@ -804,6 +824,12 @@ class PickPlaceEnvBase(gym.Env):
             if self.curriculum_stage > 0 and not self.episode_success:
                 reward += 300.0
                 terminated = True
+
+        if self.current_phase == phase_in:
+            # the first step of a phase only sets its mark; the mark lasts the whole episode
+            best = self._phi_best.setdefault(phase_in, phi)
+            reward += max(0.0, phi - best)
+            self._phi_best[phase_in] = max(best, phi)
 
         return reward, terminated
 
@@ -822,11 +848,14 @@ class PickPlaceEnvBase(gym.Env):
         approach_assist = self._approach_assist_joint_vels()
         # Anneal assist blend from full (1.0) to zero over _ANNEAL_STEPS so the policy
         # becomes self-sufficient as training matures.
-        assist_scale = max(0.0, 1.0 - self._global_steps / _ANNEAL_STEPS) if self.enable_assist else 0.0
+        assist_scale = max(0.0, 1.0 - self._global_steps /
+                           _ANNEAL_STEPS) if self.enable_assist else 0.0
         if self.current_phase == 1:
-            joint_vels = np.clip(assist_scale * approach_assist + self._phase_arm_gain[1] * joint_vels, -0.75, 0.75)
+            joint_vels = np.clip(assist_scale * approach_assist +
+                                 self._phase_arm_gain[1] * joint_vels, -0.75, 0.75)
         elif self.current_phase == 2:
-            joint_vels = np.clip(assist_scale * approach_assist + self._phase_arm_gain[2] * joint_vels, -0.75, 0.75)
+            joint_vels = np.clip(assist_scale * approach_assist +
+                                 self._phase_arm_gain[2] * joint_vels, -0.75, 0.75)
         if self.current_phase in [1, 2]:
             # Wrist roll does not move the EE position; old checkpoints sometimes
             # spin it continuously, which destabilizes training and wastes episodes.
@@ -890,7 +919,7 @@ class PickPlaceEnvBase(gym.Env):
                 f"obj=({obj[0]:.3f},{obj[1]:.3f},{obj[2]:.3f}) "
                 f"ee->obj=({vec[0]:.3f},{vec[1]:.3f},{vec[2]:.3f}) dist={dist:.4f} "
                 f"assist_norm={assist_norm:.4f} "
-                f"joints=({jpos[0]:.3f},{jpos[1]:.3f},{jpos[2]:.3f},{jpos[3]:.3f},{jpos[4]:.3f},{jpos[5]:.3f})",
+                f"joints=({jpos[0]:.3f},{jpos[1]:.3f},{jpos[2]:.3f},{jpos[3]:.3f},{jpos[4]:.3f},{jpos[5]:.3f})",  # noqa: E501
                 flush=True,
             )
 
@@ -904,7 +933,8 @@ class PickPlaceEnvBase(gym.Env):
             self._success_history.append(1 if self.episode_success else 0)
             if len(self._success_history) > 100:
                 self._success_history.pop(0)
-        rolling_success_rate = float(sum(self._success_history)) / max(len(self._success_history), 1)
+        rolling_success_rate = float(sum(self._success_history)) / \
+            max(len(self._success_history), 1)
 
         info = {
             'phase': int(self.current_phase),
@@ -913,14 +943,14 @@ class PickPlaceEnvBase(gym.Env):
             'grasp_verified': bool(self.grasp_verified),
             'grasp_attempts': int(self.grasp_attempts),
             'verified_grasps': int(self.verified_grasps),
-            'real_object_z': float(self.real_object_pos[2]) if self.real_object_pos is not None else float('nan'),
-            'object_height_delta': float((self.real_object_pos[2] - self.object_start_pos[2])) if self.real_object_pos is not None else float('nan'),
+            'real_object_z': float(self.real_object_pos[2]) if self.real_object_pos is not None else float('nan'),  # noqa: E501
+            'object_height_delta': float((self.real_object_pos[2] - self.object_start_pos[2])) if self.real_object_pos is not None else float('nan'),  # noqa: E501
             'dist_to_obj': float(self.last_dist_to_obj),
-            'finger_joint': float(self.get_joint_position('finger_joint', self.joint_positions[6])),
+            'finger_joint': float(self.get_joint_position('finger_joint', self.joint_positions[6])),  # noqa: E501
             'is_success': bool(self.episode_success),
             'success_rate': rolling_success_rate,
             'global_steps': int(self._global_steps),
-            'assist_scale': float(max(0.0, 1.0 - self._global_steps / _ANNEAL_STEPS) if self.enable_assist else 0.0),
+            'assist_scale': float(max(0.0, 1.0 - self._global_steps / _ANNEAL_STEPS) if self.enable_assist else 0.0),  # noqa: E501
             'curriculum_stage': int(self.curriculum_stage),
             'curriculum_target_phase': int(self.curriculum_target_phase()),
             'stage_success': bool(self.stage_success),
@@ -934,7 +964,8 @@ class PickPlaceEnvBase(gym.Env):
         would reach the bin back-wall (outer face ≈ 0.40m), then extend the arm.
         Runs for up to 300 steps before handing off to RL.
         """
-        # Bin back-wall outer face ≈ 0.405m; caster front = chassis_x + 0.24m (caster at 0.18m + radius 0.06m).
+        # Bin back-wall outer face ≈ 0.405m; caster front = chassis_x + 0.24m (caster at 0.18m +
+        # radius 0.06m).
         # Keep chassis_x ≤ 0.16m so the caster stays clear of the wall.
         SAFE_CHASSIS_X = 0.16
 
@@ -951,8 +982,10 @@ class PickPlaceEnvBase(gym.Env):
             # P-controller: turn to face object
             angle_to = np.arctan2(dy, dx)
             angle_err = angle_to - btheta
-            while angle_err > np.pi:  angle_err -= 2 * np.pi
-            while angle_err < -np.pi: angle_err += 2 * np.pi
+            while angle_err > np.pi:
+                angle_err -= 2 * np.pi
+            while angle_err < -np.pi:
+                angle_err += 2 * np.pi
 
             angular = float(np.clip(angle_err * 2.0, -1.0, 1.0))
 
@@ -967,18 +1000,18 @@ class PickPlaceEnvBase(gym.Env):
             # actual approach. This avoids stale wrist/arm states carrying over
             # between episodes.
             pan_err = 0.0 - self.joint_positions[0]
-            s_err   = 0.0 - self.joint_positions[1]
-            e_err   = 0.0 - self.joint_positions[2]
-            w1_err  = 0.0 - self.joint_positions[3]
-            w2_err  = 0.0 - self.joint_positions[4]
-            w3_err  = 0.0 - self.joint_positions[5]
+            s_err = 0.0 - self.joint_positions[1]
+            e_err = 0.0 - self.joint_positions[2]
+            w1_err = 0.0 - self.joint_positions[3]
+            w2_err = 0.0 - self.joint_positions[4]
+            w3_err = 0.0 - self.joint_positions[5]
 
             pan_vel = np.clip(pan_err * 2.0, -0.4, 0.4) if abs(pan_err) > 0.05 else 0.0
-            s_vel   = np.clip(s_err   * 2.0, -0.4, 0.4) if abs(s_err)   > 0.05 else 0.0
-            e_vel   = np.clip(e_err   * 2.0, -0.4, 0.4) if abs(e_err)   > 0.05 else 0.0
-            w1_vel  = np.clip(w1_err  * 2.0, -0.4, 0.4) if abs(w1_err)  > 0.05 else 0.0
-            w2_vel  = np.clip(w2_err  * 2.0, -0.4, 0.4) if abs(w2_err)  > 0.05 else 0.0
-            w3_vel  = np.clip(w3_err  * 2.0, -0.4, 0.4) if abs(w3_err)  > 0.05 else 0.0
+            s_vel = np.clip(s_err * 2.0, -0.4, 0.4) if abs(s_err) > 0.05 else 0.0
+            e_vel = np.clip(e_err * 2.0, -0.4, 0.4) if abs(e_err) > 0.05 else 0.0
+            w1_vel = np.clip(w1_err * 2.0, -0.4, 0.4) if abs(w1_err) > 0.05 else 0.0
+            w2_vel = np.clip(w2_err * 2.0, -0.4, 0.4) if abs(w2_err) > 0.05 else 0.0
+            w3_vel = np.clip(w3_err * 2.0, -0.4, 0.4) if abs(w3_err) > 0.05 else 0.0
 
             target_positions = np.array([
                 float(self.joint_positions[0] + pan_vel * 0.05),
@@ -1006,7 +1039,8 @@ class PickPlaceEnvBase(gym.Env):
             # (observed as the shoulder-pan joint winding up without bound).
             ee_global = self.get_global_ee_pos()
             ee_dist_xy = np.linalg.norm(ee_global[:2] - obj_pos[:2])
-            arm_pose_err = max(abs(pan_err), abs(s_err), abs(e_err), abs(w1_err), abs(w2_err), abs(w3_err))
+            arm_pose_err = max(abs(pan_err), abs(s_err), abs(
+                e_err), abs(w1_err), abs(w2_err), abs(w3_err))
             docked = bx >= SAFE_CHASSIS_X - 0.03
             if docked and ee_dist_xy < 0.32 and abs(angle_err) < 0.4 and arm_pose_err < 0.15:
                 self._drive_base(0.0, 0.0)
@@ -1033,6 +1067,7 @@ class PickPlaceEnvBase(gym.Env):
         self.current_phase = 1  # start directly at lowering phase (base already positioned)
         self.max_episode_steps = self.episode_step_limit()
         self.prev_distance = None
+        self._phi_best = {}
         self.grasp_verify_steps = 0
         self.grasp_attempts = 0
         self.verified_grasps = 0
