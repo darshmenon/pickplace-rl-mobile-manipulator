@@ -62,10 +62,16 @@ def _skew(v):
 class WholeBodyController:
     def __init__(self, env: PickPlaceEnvMuJoCo, ee_site='pinch',
                  base_weight=2.0, arm_weight=0.02, damping=1e-3, lock_base_fine=False,
-                 q_nom=None, use_external=False, grav_ff=_GRAV_FF, grasp_tol=0.02, descend_tol=0.012):  # noqa: E501
+                 q_nom=None, use_external=False, grav_ff=_GRAV_FF, grasp_tol=0.02, descend_tol=0.012,  # noqa: E501
+                 max_regrasps=0):
         # use_external=False sends everything through the normalised 9-D action,
         # so recorded demos are exactly reproducible by a policy
         self.env = env
+        # opt-in: after a failed lift (env falls from phase 3 back to 2) open and try again,
+        # at most this many times, then stop. While retrying, the base returns to where the
+        # episode started and holds still for the lift. Nothing changes before the first
+        # failed lift. 0 keeps the single-attempt behaviour.
+        self.max_regrasps = int(max_regrasps)
         self.use_external = use_external
         self.descend_tol = descend_tol  # xy error that releases the final descent
         self.grasp_tol = grasp_tol  # pinch-to-cube distance at which the gripper closes
@@ -93,6 +99,10 @@ class WholeBodyController:
         self._raise_tgt = None
         self._descend = False
         self.hold = 0
+        self.regrasps = 0
+        self.gave_up = False
+        self._last_phase = None
+        self._home = None  # base pose at the first step, where retries are made from
 
     # ------------------------------------------------------------------
     def _jacobian(self, site_id):
@@ -140,6 +150,21 @@ class WholeBodyController:
         ee = d.site_xpos[self.site_id]
         bx, by, bth = env.base_pose
         heading = np.array([np.cos(bth), np.sin(bth), 0.0])  # noqa: F841
+
+        if self.max_regrasps and self._last_phase == 3 and phase == 2:
+            if self.regrasps < self.max_regrasps:
+                self.regrasps += 1
+                self.stage = 'hover'
+                self._descend = False
+                self.hold = 0
+            else:
+                self.gave_up = True
+        self._last_phase = phase
+        if self._home is None:
+            self._home = np.array([bx, by, bth])
+        if self.gave_up:
+            return self._to_action(np.zeros(8), -1.0, phase)
+        retrying = self.regrasps > 0 and phase in (1, 2, 3)
 
         grip = -1.0
         if self.stage == 'raise' and phase in (1, 2):
@@ -205,8 +230,17 @@ class WholeBodyController:
         fine = self.stage == 'advance' and phase in (1, 2)
         qd = self._solve(np.clip(pos_err, -0.3, 0.3), axis_des,
                          gain_p=6.0 if fine else 3.0, posture_gain=0.0 if fine else 0.2,
-                         base_locked=(fine and self.lock_base_fine and np.linalg.norm(pos_err[:2]) < 0.03  # noqa: E501
-                                      and np.hypot(ee[0] - bx, ee[1] - by) < 0.45))
+                         base_locked=retrying or (
+                             fine and self.lock_base_fine and np.linalg.norm(pos_err[:2]) < 0.03
+                             and np.hypot(ee[0] - bx, ee[1] - by) < 0.45))
+        if retrying:
+            # the arm alone does the reaching, the base only goes back to its start pose
+            qd[6:] = 0.0
+            if phase != 3:
+                back = float((self._home[:2] - np.array([bx, by])) @ heading[:2])
+                turn = (self._home[2] - bth + np.pi) % (2 * np.pi) - np.pi
+                qd[6] = np.clip(1.5 * back, -0.15, 0.15)
+                qd[7] = np.clip(1.5 * turn, -0.5, 0.5)
         if phase in (4, 5):
             # carrying the cube the arm alone runs out of reach (and torque): turn
             # the base toward the goal and drive it in, the arm tracks on top
@@ -266,12 +300,14 @@ def main():
     p.add_argument('--episodes', type=int, default=5)
     p.add_argument('--ee-site', choices=['pinch', 'flange'], default='pinch')
     p.add_argument('--seed', type=int, default=0)
+    p.add_argument('--max-regrasps', type=int, default=0,
+                   help='retries after a failed lift (default 0, off)')
     p.add_argument('--cube-success', action='store_true',
                    help='target on the platform, success judged on the resting cube')
     args = p.parse_args()
     env = PickPlaceEnvMuJoCo(enable_assist=False, whole_body=True, curriculum_stage=0,
                              ee_site=args.ee_site, cube_success=args.cube_success)
-    ctrl = WholeBodyController(env, ee_site=args.ee_site)
+    ctrl = WholeBodyController(env, ee_site=args.ee_site, max_regrasps=args.max_regrasps)
     for i in range(args.episodes):
         print(run_episode(env, ctrl, args.seed + i))
 
