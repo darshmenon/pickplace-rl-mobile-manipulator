@@ -198,12 +198,17 @@ What the runs show: a longer critic warm-up made the collapse worse, and a slowe
 
 Upgraded from SAC (best reward −328). TQC spreads the return estimate over several quantile networks and drops the top quantiles before Bellman updates, which suppresses Q-value overestimation and stabilises grasping.
 
+The table gives what a new `train_rl.py` run uses (`config/algo_hparams.yaml`). Two other sets exist:
+
+- The saved Gazebo checkpoints, including `rl_models/best_model/best_model.zip`, were saved with `batch_size` 512 and `buffer_size` 500,000 (same network and `gradient_steps`). Resuming one keeps those two.
+- The MuJoCo results above (cloned policy, DAgger, residual RL) do not use this table: `bc_finetune.py` and `residual_finetune.py` use `[256, 256]` networks, `batch_size` 256 and 1 gradient step.
+
 | Hyperparameter | Value | Why |
 |---------------|-------|-----|
 | Policy network | `[512, 512, 512]` | Deeper than the default for the 46-dim → 9-dim mapping |
 | `gradient_steps` | 4 | Higher sample efficiency |
-| `buffer_size` | 500,000 | Off-policy replay buffer |
-| `batch_size` | 512 | Stable gradients |
+| `buffer_size` | 1,000,000 | Off-policy replay buffer |
+| `batch_size` | 1024 | Stable gradients |
 | `gamma` | 0.99 | Long-horizon discounting for the multi-phase task |
 | `learning_starts` | 1,000 | Random exploration before the first update |
 | `VecNormalize` | `clip_obs=10` | Online obs normalisation; the eval env uses frozen stats |
