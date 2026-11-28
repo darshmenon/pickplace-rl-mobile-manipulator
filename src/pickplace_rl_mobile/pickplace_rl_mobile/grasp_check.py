@@ -19,6 +19,7 @@ STILL_TOL = 0.002      # and moves less than this over the last STILL_TICKS cont
 STILL_TICKS = 5
 DROP_DIST = 0.10       # a carried cube farther than this from the pinch point has been dropped
 DROP_TICKS = 3         # for this many control ticks in a row
+FALL_DROP = 0.05       # a cube this far below its start height has left the platform
 
 
 def is_held(finger, cube_pos, pinch_pos, finger_min, finger_max, xy_tol=HELD_XY, z_tol=HELD_Z):
@@ -31,6 +32,11 @@ def is_held(finger, cube_pos, pinch_pos, finger_min, finger_max, xy_tol=HELD_XY,
 def cube_lifted(cube_z, grasp_z, rise=LIFT_RISE):
     """True once the cube itself (not just the gripper) is `rise` above its grasp height."""
     return bool(cube_z >= grasp_z + rise)
+
+
+def cube_fallen(cube_z, start_z, drop=FALL_DROP):
+    """True once the cube is clearly below where it started, so picking it again is pointless."""
+    return bool(cube_z < start_z - drop)
 
 
 def place_confirmed(cube_pos, target_pos, cube_start_pos, xy_tol=PLACE_XY, min_travel=0.10):

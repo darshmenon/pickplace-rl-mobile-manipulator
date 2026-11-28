@@ -30,7 +30,7 @@ from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
 from pickplace_rl_mobile.cube_slot import CubeFollower
 from pickplace_rl_mobile.grasp_check import (
-    DropDetector, GraspTracker, ReleaseSequence, cube_lifted, is_held)
+    DropDetector, GraspTracker, ReleaseSequence, cube_fallen, cube_lifted, is_held)
 from pickplace_rl_mobile.pickplace_env_mujoco import PickPlaceEnvMuJoCo
 from pickplace_rl_mobile.wbc_baseline import (
     WholeBodyController, _ACTION_TO_VEL, _ARM_DT, _ARM_MAX_VEL, _DOWN, _LIFT_Z)
@@ -211,6 +211,13 @@ class WbcNode(Node):
                 and self.drop.step(self.object_pos, pinch)):
             self.get_logger().info('cube dropped while carrying, retrying')
             self._restart_pick()
+            return
+        # picking again: a cube that fell off the platform is out of reach, so stop chasing it
+        if (self.phase in (1, 2) and (self.use_perception or self.gt_object)
+                and cube_fallen(self.object_pos[2], self.tracker.start_pos[2])):
+            self.get_logger().error(
+                f'cube off the platform, giving up cube={np.round(self.object_pos, 3).tolist()}')
+            self.done = True
             return
         # fingers closed AND the cube between them (closing on air also reads as closed)
         self.get_logger().info(

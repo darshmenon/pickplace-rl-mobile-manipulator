@@ -3,7 +3,7 @@
 import numpy as np
 
 from pickplace_rl_mobile.grasp_check import (
-    DROP_TICKS, RETRACT_RISE, DropDetector, ReleaseSequence)
+    DROP_TICKS, RETRACT_RISE, DropDetector, ReleaseSequence, cube_fallen)
 
 PINCH = np.array([0.5, 0.14, 0.15])
 CLEAR = PINCH + [0.0, 0.0, RETRACT_RISE]
@@ -71,3 +71,10 @@ def test_drop_needs_a_cube_that_stays_far_from_the_gripper():
     seen = [d.step(left_behind, PINCH) for _ in range(DROP_TICKS)]
     assert seen == [False] * (DROP_TICKS - 1) + [True]
     assert not d.step(PINCH, PINCH)
+
+
+def test_cube_on_the_floor_counts_as_fallen_but_a_resting_or_lifted_one_does_not():
+    assert cube_fallen(0.045, 0.1325)
+    assert not cube_fallen(0.1325, 0.1325)
+    assert not cube_fallen(0.24, 0.1325)
+    assert not cube_fallen(0.12, 0.1325)
