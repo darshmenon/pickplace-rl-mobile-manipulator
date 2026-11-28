@@ -157,6 +157,7 @@ class PickPlaceEnvMuJoCo(PickPlaceEnvBase):
         render=False,
         whole_body=False,
         ee_site='flange',
+        cube_success=False,
     ):
         if ee_site not in ('flange', 'pinch'):
             raise ValueError("ee_site must be 'flange' or 'pinch'")
@@ -208,7 +209,11 @@ class PickPlaceEnvMuJoCo(PickPlaceEnvBase):
             enable_domain_randomization=enable_domain_randomization,
             enable_assist=enable_assist,
             whole_body=whole_body,
+            cube_success=cube_success,
         )
+        if self.cube_success:  # draw the marker where the target now is, on the platform
+            marker = self.model.geom('target_marker').id
+            self.model.geom_pos[marker] = [*self.target_pos[:2], _PLATFORM_TOP + 0.001]
         if ee_site == 'pinch':
             # the cube stops the fingers at ~0.22, so a real grasp never reaches
             # the base-class "closed" threshold of 0.7

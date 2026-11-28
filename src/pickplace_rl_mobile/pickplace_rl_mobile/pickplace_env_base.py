@@ -20,6 +20,7 @@ import numpy as np
 import gymnasium as gym
 from gymnasium import spaces
 from pickplace_rl_mobile.domain_randomizer import DomainRandomizer, RandomizationConfig
+from pickplace_rl_mobile.grasp_check import place_confirmed
 
 # UR3 DH parameters: (a_m, d_m, alpha_rad) per joint
 # Source: ur_description/config/ur3/default_kinematics.yaml
@@ -35,6 +36,12 @@ _UR3_DH = [
 # UR3 joint limits (rad) — clamp targets to these to prevent windup
 _UR3_JOINT_LOW = np.array([-2*np.pi, -2*np.pi, -np.pi,    -2*np.pi, -2*np.pi, -2*np.pi])
 STEP_COST = 1.0  # reward lost every step, so waiting is never free
+# default task: target beside the platform, success judged on the gripper (published numbers)
+TARGET_POS = (0.6, 0.5, 0.15)
+# cube_success task: target on the platform, success judged on the cube once it rests
+PLATFORM_TARGET_POS = (0.6, 0.18, 0.15)
+PLACE_STILL = 0.002  # a released cube is at rest once it moves less than this in one step
+PLACE_SETTLE_STEPS = 15  # control steps the cube gets to come to rest after the release
 _UR3_JOINT_HIGH = np.array([2*np.pi,  2*np.pi,  np.pi,     2*np.pi,  2*np.pi,  2*np.pi])
 
 # Height of the platform surface the pickup object rests on (m)
@@ -100,8 +107,10 @@ class PickPlaceEnvBase(gym.Env):
         enable_domain_randomization=True,
         enable_assist=True,
         whole_body=False,
+        cube_success=False,
     ):
         super().__init__()
+        self.cube_success = bool(cube_success)
         self.whole_body = bool(whole_body)
         self.curriculum_stage = int(curriculum_stage)
         self._pending_curriculum_stage = None
@@ -157,7 +166,8 @@ class PickPlaceEnvBase(gym.Env):
 
         # Targets
         self.object_start_pos = np.array([0.6, 0.0, 0.1325])  # world frame — on top of platform
-        self.target_pos = np.array([0.6, 0.5, 0.15])
+        self.target_pos = np.array(
+            PLATFORM_TARGET_POS if self.cube_success else TARGET_POS)
         self.object_pos = self.object_start_pos.copy()
         self.object_grasped = False
         self.grasp_verified = False
@@ -173,6 +183,8 @@ class PickPlaceEnvBase(gym.Env):
         self.current_phase = 0
         self.prev_distance = None
         self._phi_best = {}
+        self._release_steps = None  # steps since the release, cube_success only
+        self._release_obj = None
         self.prev_action = np.zeros(self.action_space.shape[0], dtype=np.float32)
         self._global_steps = 0  # total env steps across all episodes, used for assist annealing
         self._success_history = []  # rolling window for success rate logging
@@ -508,6 +520,21 @@ class PickPlaceEnvBase(gym.Env):
                 break
         return obs, reward, terminated, truncated, info
 
+    def _judge_resting_cube(self, gripper_pos):
+        """(placed, episode over) for a released cube: wait until it rests, then look at it."""
+        self._release_steps += 1
+        obj = np.array(self.real_object_pos, dtype=float)
+        still = np.linalg.norm(obj - self._release_obj) < PLACE_STILL
+        self._release_obj = obj
+        if not still and self._release_steps < PLACE_SETTLE_STEPS:
+            return False, False
+        # open gripper, cube at platform height (not held up, not fallen off), at the target,
+        # and it travelled there
+        placed = bool(still and gripper_pos < 0.1
+                      and abs(obj[2] - self.object_start_pos[2]) < 0.01
+                      and place_confirmed(obj, self.target_pos, self.object_start_pos))
+        return placed, True
+
     def compute_reward(self):
         reward = -STEP_COST
         terminated = False
@@ -792,12 +819,21 @@ class PickPlaceEnvBase(gym.Env):
             if gripper_pos < self._grip_hold_min and dist > 0.15:
                 reward -= 15.0
 
-            if dist < 0.08 and gripper_pos < 0.1:
+            released = dist < 0.08 and gripper_pos < 0.1
+            if not self.cube_success:
+                placed = terminated = released
+            elif self._release_steps is None:
+                placed = False
+                if released and self.real_object_pos is not None:
+                    self._release_steps = 0
+                    self._release_obj = np.array(self.real_object_pos, dtype=float)
+            else:
+                placed, terminated = self._judge_resting_cube(gripper_pos)
+            if placed:
                 self.object_grasped = False
                 self.grasp_verified = False
                 self.episode_success = True
                 reward += 1000.0
-                terminated = True
 
         reward -= 0.01 * np.sum(np.abs(self.joint_velocities[:6]))
 
@@ -1068,6 +1104,8 @@ class PickPlaceEnvBase(gym.Env):
         self.max_episode_steps = self.episode_step_limit()
         self.prev_distance = None
         self._phi_best = {}
+        self._release_steps = None
+        self._release_obj = None
         self.grasp_verify_steps = 0
         self.grasp_attempts = 0
         self.verified_grasps = 0
@@ -1090,7 +1128,9 @@ class PickPlaceEnvBase(gym.Env):
             oy = 0.0 + rng.uniform(-0.03, 0.03)
             oz = 0.1325  # on top of platform (platform top=0.10m + cube half=0.0325m)
             self.object_start_pos = np.array([ox, oy, oz], dtype=np.float32)
-            self.target_pos = np.array([0.6, 0.5, 0.15], dtype=np.float32)
+            self.target_pos = np.array(TARGET_POS, dtype=np.float32)
+        if self.cube_success:  # randomised targets would leave the platform
+            self.target_pos = np.array(PLATFORM_TARGET_POS, dtype=np.float32)
         self.object_pos = self.object_start_pos.copy()
         self.real_object_pos = None
         ox, oy, oz = self.object_start_pos
