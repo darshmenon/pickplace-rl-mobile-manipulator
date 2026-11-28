@@ -30,7 +30,7 @@ from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
 from pickplace_rl_mobile.cube_slot import CubeFollower
 from pickplace_rl_mobile.grasp_check import (
-    GraspTracker, ReleaseSequence, cube_lifted, is_held)
+    DropDetector, GraspTracker, ReleaseSequence, cube_lifted, is_held)
 from pickplace_rl_mobile.pickplace_env_mujoco import PickPlaceEnvMuJoCo
 from pickplace_rl_mobile.wbc_baseline import (
     WholeBodyController, _ACTION_TO_VEL, _ARM_DT, _ARM_MAX_VEL, _DOWN, _LIFT_Z)
@@ -118,6 +118,7 @@ class WbcNode(Node):
         self.phase = 1
         self.closed_ticks = 0
         self.done = False
+        self.drop = DropDetector()
         self.release = None  # set once the controller decides to let go at the target
 
         self.create_subscription(JointState, '/joint_states', self._on_joints, 10)
@@ -192,6 +193,7 @@ class WbcNode(Node):
 
     def _restart_pick(self):
         self.ctrl.reset()
+        self.drop = DropDetector()
         self.phase, self.closed_ticks = 1, 0
         if not self.use_perception and not self.gt_object:
             # the cube estimate followed the gripper while it held on; it is back on the bin
@@ -203,6 +205,13 @@ class WbcNode(Node):
                 and self.release is None):
             # no cube pose feed: once grasped, the cube travels with the gripper
             self.object_pos = pinch.copy()
+        # carrying: a cube left behind means starting the pick again (needs a real cube pose)
+        if (self.phase in (4, 5) and self.release is None
+                and (self.use_perception or self.gt_object)
+                and self.drop.step(self.object_pos, pinch)):
+            self.get_logger().info('cube dropped while carrying, retrying')
+            self._restart_pick()
+            return
         # fingers closed AND the cube between them (closing on air also reads as closed)
         self.get_logger().info(
             f'ph={self.phase} stage={self.ctrl.stage} finger={self.finger:.3f} '
@@ -226,6 +235,9 @@ class WbcNode(Node):
                 self.get_logger().info('phase 3: lift')
         elif self.phase == 3:
             if not held:  # dropped it, start over
+                rel = np.round(self.object_pos - pinch, 3).tolist()
+                self.get_logger().info(
+                    f'cube lost during lift, retrying (finger={self.finger:.3f} cube-pinch={rel})')
                 self._restart_pick()
             elif pinch[2] >= _LIFT_Z - 0.03:
                 # gripper rose, cube stayed behind
@@ -283,8 +295,7 @@ class WbcNode(Node):
             self._hold_q = None
         if self.phase == 5 and a[6] < 0:
             # latch: from here the gripper stays open and the controller is not asked again
-            self.release = ReleaseSequence(
-                self.env.data.site_xpos[self.ctrl.pinch_id], self.tracker.start_pos[2])
+            self.release = ReleaseSequence(self.tracker.start_pos[2])
             self.get_logger().info('release: opening')
             self._tick_release()
             return

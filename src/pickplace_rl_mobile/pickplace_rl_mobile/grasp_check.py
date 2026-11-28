@@ -17,6 +17,8 @@ RETRACT_RISE = 0.10    # pinch rises this far after opening, well clear of the c
 REST_Z_TOL = 0.004     # a released cube lies flat: centre within this of its resting height
 STILL_TOL = 0.002      # and moves less than this over the last STILL_TICKS control ticks
 STILL_TICKS = 5
+DROP_DIST = 0.10       # a carried cube farther than this from the pinch point has been dropped
+DROP_TICKS = 3         # for this many control ticks in a row
 
 
 def is_held(finger, cube_pos, pinch_pos, finger_min, finger_max, xy_tol=HELD_XY, z_tol=HELD_Z):
@@ -44,6 +46,21 @@ def place_confirmed(cube_pos, target_pos, cube_start_pos, xy_tol=PLACE_XY, min_t
     return bool(at_target and travelled)
 
 
+class DropDetector:
+    """True once the carried cube has stayed away from the gripper for DROP_TICKS ticks.
+
+    Looser than `is_held` on purpose: a carried cube can lag the pads by several centimetres.
+    """
+
+    def __init__(self):
+        self.ticks = 0
+
+    def step(self, cube_pos, pinch_pos):
+        far = np.linalg.norm(np.asarray(cube_pos, dtype=float) - pinch_pos) > DROP_DIST
+        self.ticks = self.ticks + 1 if far else 0
+        return self.ticks >= DROP_TICKS
+
+
 class ReleaseSequence:
     """Open the gripper, retract straight up, then wait for the cube to come to rest.
 
@@ -52,8 +69,8 @@ class ReleaseSequence:
     `ok` is True only if the gripper opened, got clear, and the cube is flat and still.
     """
 
-    def __init__(self, pinch_pos, rest_z, max_ticks=50):
-        self.target = np.asarray(pinch_pos, dtype=float) + [0.0, 0.0, RETRACT_RISE]
+    def __init__(self, rest_z, max_ticks=50):
+        self.target = None  # set from the pinch pose once the gripper is open
         self.rest_z = float(rest_z)
         self.max_ticks = max_ticks
         self.stage = 'open'
@@ -76,6 +93,8 @@ class ReleaseSequence:
         late = self._ticks >= self.max_ticks
         if self.stage == 'open':
             if finger < OPEN_FINGER:
+                # the arm may still creep while the fingers open, so go up from where it is now
+                self.target = np.array(pinch_pos, dtype=float) + [0.0, 0.0, RETRACT_RISE]
                 self._next('retract')
             elif late:
                 self._fail('gripper did not open')
