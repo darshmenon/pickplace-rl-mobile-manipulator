@@ -15,6 +15,7 @@ RL fine-tuning with TQC on the MuJoCo pick-place env (ee_site='pinch').
 """
 
 import argparse
+import functools
 import os
 
 import torch
@@ -37,9 +38,10 @@ class _ScaledReward(gym.RewardWrapper):
         return reward * REWARD_SCALE
 
 
-def _make_env():
+def _make_env(cube_success=False):
     return _ScaledReward(PickPlaceEnvMuJoCo(
-        enable_assist=False, whole_body=True, curriculum_stage=0, ee_site='pinch'))
+        enable_assist=False, whole_body=True, curriculum_stage=0, ee_site='pinch',
+        cube_success=cube_success))
 
 
 def load_demos(path):
@@ -97,13 +99,13 @@ def pick_seeds(start, n, corner_frac):
     return seeds
 
 
-def dagger(model, venv, demos, iters, eps, max_steps, bc_steps, eval_seeds, beta0=0.5, seed_start=5000, lr=1e-3, save_dir=None, corner_frac=None):  # noqa: E501
+def dagger(model, venv, demos, iters, eps, max_steps, bc_steps, eval_seeds, beta0=0.5, seed_start=5000, lr=1e-3, save_dir=None, corner_frac=None, cube_success=False):  # noqa: E501
     """Roll out the learner, let the whole-body controller label every visited
     state, aggregate, and retrain. Fixes the drift that plain BC suffers from."""
     from pickplace_rl_mobile.wbc_baseline import WholeBodyController
 
     env = PickPlaceEnvMuJoCo(enable_assist=False, whole_body=True, curriculum_stage=0,
-                             ee_site='pinch')
+                             ee_site='pinch', cube_success=cube_success)
     ctrl = WholeBodyController(env, ee_site='pinch')
     rng = np.random.default_rng(0)
     keys = ('obs', 'act_clean', 'act_exec', 'rew', 'next_obs', 'done', 'ep')
@@ -132,7 +134,7 @@ def dagger(model, venv, demos, iters, eps, max_steps, bc_steps, eval_seeds, beta
         for k in keys:
             demos[k] = np.concatenate([demos[k], np.asarray(new[k], dtype=np.float32)])
         behavior_clone(model, venv, demos, bc_steps, lr=lr)
-        sr, ph, st = evaluate(model, venv, eval_seeds)
+        sr, ph, st = evaluate(model, venv, eval_seeds, cube_success=cube_success)
         if save_dir:  # later iterations can drift, so keep every one to pick on held-out seeds
             model.save(os.path.join(save_dir, f'tqc_dagger_{it}'))
         print(f'DAgger iter {it} beta={beta:.2f} mixed-rollout wins={wins}/{eps} '
@@ -153,9 +155,9 @@ def fill_buffer(model, venv, demos):
                                 [{'TimeLimit.truncated': False}] * n)
 
 
-def evaluate(model, venv, seeds, max_steps=400):
+def evaluate(model, venv, seeds, max_steps=400, cube_success=False):
     env = PickPlaceEnvMuJoCo(enable_assist=False, whole_body=True, curriculum_stage=0,
-                             ee_site='pinch')
+                             ee_site='pinch', cube_success=cube_success)
     ok, phases, steps = 0, [], []
     for s in seeds:
         obs, _ = env.reset(seed=int(s))
@@ -171,8 +173,9 @@ def evaluate(model, venv, seeds, max_steps=400):
 
 
 class EvalSave(BaseCallback):
-    def __init__(self, venv, save_dir, every, seeds):
+    def __init__(self, venv, save_dir, every, seeds, cube_success=False):
         super().__init__()
+        self.cube_success = cube_success
         self.venv, self.save_dir, self.every, self.seeds = venv, save_dir, every, seeds
         self.best = -1.0
         self._last = 0
@@ -181,7 +184,8 @@ class EvalSave(BaseCallback):
         if self.num_timesteps - self._last < self.every:
             return True
         self._last = self.num_timesteps
-        sr, ph, st = evaluate(self.model, self.venv, self.seeds)
+        sr, ph, st = evaluate(self.model, self.venv, self.seeds,
+                              cube_success=self.cube_success)
         print(f'[{self.num_timesteps}] eval success={sr:.2f} max_phase={ph:.2f} steps={st:.0f}',
               flush=True)
         self.model.save(os.path.join(self.save_dir, 'tqc_latest'))
@@ -220,6 +224,9 @@ def main():
                    help='fixed entropy coefficient for online fine-tuning (auto-tuning pulls the cloned actor apart)')  # noqa: E501
     p.add_argument('--eval-seeds', type=int, default=8)
     p.add_argument('--eval-every', type=int, default=10_000)
+    p.add_argument('--cube-success', action='store_true',
+                   help='target on the platform, success judged on the resting cube '
+                        '(use demos collected with the same flag)')
     args = p.parse_args()
 
     os.makedirs(args.save_dir, exist_ok=True)
@@ -227,7 +234,8 @@ def main():
     print(f'{len(demos["obs"])} demo transitions', flush=True)
     eval_seeds = np.arange(100, 100 + args.eval_seeds)  # same seeds as the comparison
 
-    venv = VecNormalize(make_vec_env(_make_env, n_envs=args.n_envs,
+    venv = VecNormalize(make_vec_env(functools.partial(_make_env, args.cube_success),
+                                     n_envs=args.n_envs,
                                      vec_env_cls=SubprocVecEnv,
                                      vec_env_kwargs=dict(start_method='spawn')),
                         norm_obs=True, norm_reward=False, clip_obs=10.0)
@@ -239,7 +247,7 @@ def main():
     else:
         print('stage 1 behavior cloning', flush=True)
         behavior_clone(model, venv, demos, args.bc_steps)
-    sr, ph, st = evaluate(model, venv, eval_seeds)
+    sr, ph, st = evaluate(model, venv, eval_seeds, cube_success=args.cube_success)
     print(f'BC policy eval success={sr:.2f} max_phase={ph:.2f} steps={st:.0f}', flush=True)
     model.save(os.path.join(args.save_dir, 'tqc_bc'))
     venv.save(os.path.join(args.save_dir, 'vecnormalize.pkl'))
@@ -250,7 +258,8 @@ def main():
                        args.dagger_max_steps, args.bc_steps // 2, eval_seeds,
                        beta0=args.dagger_beta, seed_start=args.dagger_seed_start,
                        lr=args.dagger_lr, save_dir=args.save_dir,
-                       corner_frac=args.dagger_corner_frac)
+                       corner_frac=args.dagger_corner_frac,
+                       cube_success=args.cube_success)
         model.save(os.path.join(args.save_dir, 'tqc_dagger'))
         np.savez_compressed(os.path.join(args.save_dir, 'demos_dagger.npz'), **demos)
 
@@ -278,7 +287,7 @@ def main():
         import torch as th
         model.ent_coef_optimizer = None  # train() falls back to the fixed ent_coef_tensor
         model.ent_coef_tensor = th.tensor(float(args.ft_ent), device=model.device)
-        sr, ph, st = evaluate(model, venv, eval_seeds)
+        sr, ph, st = evaluate(model, venv, eval_seeds, cube_success=args.cube_success)
         print(f'after warm-up eval success={sr:.2f} max_phase={ph:.2f}', flush=True)
 
         if args.bc_weight > 0:
@@ -299,8 +308,9 @@ def main():
             actor.optimizer.step = step_with_bc
 
         print('stage 3 online fine-tuning', flush=True)
+        saver = EvalSave(venv, args.save_dir, args.eval_every, eval_seeds, args.cube_success)
         model.learn(args.finetune_steps, reset_num_timesteps=True,
-                    callback=EvalSave(venv, args.save_dir, args.eval_every, eval_seeds))
+                    callback=saver)
         model.save(os.path.join(args.save_dir, 'tqc_final'))
 
 

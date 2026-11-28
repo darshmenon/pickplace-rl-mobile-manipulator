@@ -266,9 +266,11 @@ def main():
     p.add_argument('--episodes', type=int, default=5)
     p.add_argument('--ee-site', choices=['pinch', 'flange'], default='pinch')
     p.add_argument('--seed', type=int, default=0)
+    p.add_argument('--cube-success', action='store_true',
+                   help='target on the platform, success judged on the resting cube')
     args = p.parse_args()
     env = PickPlaceEnvMuJoCo(enable_assist=False, whole_body=True, curriculum_stage=0,
-                             ee_site=args.ee_site)
+                             ee_site=args.ee_site, cube_success=args.cube_success)
     ctrl = WholeBodyController(env, ee_site=args.ee_site)
     for i in range(args.episodes):
         print(run_episode(env, ctrl, args.seed + i))

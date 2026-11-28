@@ -23,12 +23,13 @@ _FIELDS = ('obs', 'act_clean', 'act_exec', 'rew', 'next_obs', 'done', 'ep')
 
 
 def _collect(args):
-    seeds, noise = args
+    seeds, noise, cube_success = args
     from pickplace_rl_mobile.pickplace_env_mujoco import PickPlaceEnvMuJoCo
     from pickplace_rl_mobile.wbc_baseline import WholeBodyController
 
     env = PickPlaceEnvMuJoCo(enable_assist=False, whole_body=True,
-                             curriculum_stage=0, ee_site='pinch')
+                             curriculum_stage=0, ee_site='pinch',
+                             cube_success=cube_success)
     ctrl = WholeBodyController(env, ee_site='pinch')
     out = {k: [] for k in _FIELDS}
     kept = tried = 0
@@ -71,10 +72,13 @@ def main():
                    help='std of action noise on executed arm actions (base gets 5x)')
     p.add_argument('--seed', type=int, default=1000)
     p.add_argument('--out', default='demos/wbc_pinch.npz')
+    p.add_argument('--cube-success', action='store_true',
+                   help='target on the platform, keep episodes where the cube ends up there')
     args = p.parse_args()
 
     seeds = np.arange(args.seed, args.seed + args.episodes)
-    chunks = [(c, args.noise) for c in np.array_split(seeds, args.workers) if len(c)]
+    parts = np.array_split(seeds, args.workers)
+    chunks = [(c, args.noise, args.cube_success) for c in parts if len(c)]
     with mp.get_context('spawn').Pool(len(chunks)) as pool:
         results = pool.map(_collect, chunks)
 
