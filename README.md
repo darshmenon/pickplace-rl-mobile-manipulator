@@ -84,6 +84,7 @@ python3 -m pickplace_rl_mobile.bc_finetune --demos demos/wbc_pinch.npz --bc-step
 ```
 
 > **What "success" means in the MuJoCo tables.** An episode counts when, after the cube has been lifted at least 3 cm, the gripper opens with the grasp point within 8 cm of the target. The cube's position is not checked at that point, and the target (0.6, 0.5) lies 25 cm past the platform edge with nothing under it. These counts are therefore not evidence that the cube was placed.
+> A stricter task, where success is judged on the cube, is described under [Cube-judged task](#cube-judged-task).
 
 **Results** (MuJoCo, seeds 100–119, episodes run back to back, 400-step limit):
 
@@ -93,6 +94,27 @@ python3 -m pickplace_rl_mobile.bc_finetune --demos demos/wbc_pinch.npz --bc-step
 | Policy cloned from the WBC (BC only) | 19/20 | 133 |
 
 Demos come from 192 noisy episodes (145 succeed, 23k transitions). The MuJoCo env resets to its initial state every episode, which the demos and evaluation depend on.
+
+### Cube-judged task
+
+`--cube-success` moves the target onto the platform, to (0.6, 0.18, 0.15). After the gripper opens within 8 cm of it, the episode waits up to 15 steps for the cube to rest (under 2 mm of movement in a step). It counts only if the gripper is still open, the cube is within 1 cm of its start height (still on the platform), lies within 10 cm of the target horizontally and has moved at least 10 cm from its start. The default task is unchanged. Policies and demos from the default task were made for the other target, so this task has its own.
+
+| Policy (MuJoCo) | Seeds | Success |
+|---|---|---|
+| Whole-body controller | 100 to 119 | 20/20 |
+| Policy cloned from the WBC (BC only) | 5000 to 5199 | 169/200 |
+| | 6000 to 6199 | 173/200 |
+| | 7000 to 7199 | 170/200 |
+| | pooled | 512/600 (0.853) |
+
+The controller left the cube 0.3 to 3.3 cm from the target. For the clone, 132 of 192 noisy demo episodes succeeded and were used, and 77 of its 88 failures got no further than the descend phase. This is one policy from one training seed, with domain randomisation off, simulation only. The numbers are not comparable with the tables below: the target and the rule both differ. Demos and weights are local files and are not in the repository.
+
+```bash
+cd src/pickplace_rl_mobile
+python3 -m pickplace_rl_mobile.collect_demos --cube-success --episodes 192 --workers 4 --out demos/wbc_cube_v1.npz
+python3 -m pickplace_rl_mobile.bc_finetune --cube-success --demos demos/wbc_cube_v1.npz --bc-steps 16000 --n-envs 1 --eval-seeds 20 --save-dir rl_models/mujoco_cube_v1
+python3 -m pickplace_rl_mobile.failure_benchmark --cube-success --clone rl_models/mujoco_cube_v1/tqc_bc.zip --stats-demos demos/wbc_cube_v1.npz --seed-start 5000 --seeds 200
+```
 
 ---
 
@@ -107,6 +129,17 @@ One DAgger pass on the clone (3 rounds, 32 rollouts each on fresh seeds, WBC rel
 | 7000 to 7199 | 183/200 | 192/200 | 15 to 0 |
 
 Overall success is within noise (sign test p about 0.05 and 0.29), since it breaks seeds the clone solved. Round 2 was picked after scoring two rounds on the first seed set; the second set was not used to choose. Rounds dip and recover (0.97, 0.67, 0.93 on 30 seeds), so every round is saved. Failure tables: `docs/failure_benchmark.md` and `docs/failure_benchmark_dagger.md` (seeds 5000 to 5199, clone and DAgger), `docs/failure_benchmark_fresh_clone_6000.md` and `docs/failure_benchmark_fresh_dagger_6000.md` (6000 to 6199). The sign test p values (about 0.05 and 0.29) are exact McNemar tests recomputed from the failed seed lists in those files (0.0525 and 0.2863). The weights are in `src/pickplace_rl_mobile/rl_models/mujoco_dag2/tqc_dagger_2.zip`.
+
+**Same runs judged on the cube.** The default-task runs were repeated with the arm held still for 15 steps after success. The cube then counted as placed if it had stopped, lay within 10 cm of the target horizontally and had moved at least 10 cm. The target has nothing under it, so each of these cubes ended on the floor and the landing position includes the fall.
+
+| Pooled over 600 seeds (5000, 6000 and 7000 sets) | Clone | DAgger round 2 |
+|---|---|---|
+| Success as counted above | 552 | 577 |
+| Cube placed by the rule in this paragraph | 520 | 520 |
+| Placed and within 3 cm | 476 | 273 |
+| Placed and within 2 cm | 419 | 119 |
+
+The DAgger gain does not appear when the cube is judged, and DAgger lands farther from the target (median of placed cubes about 3.0 cm against 1.2 cm). The rescoring script is not in the repository.
 
 **Fresh-seed check (7000 to 7199, not used to pick round 2).** MuJoCo only, simulation only, no hardware, and the policies have not been run in Gazebo. Both policies were scored with the same script on the same seeds:
 
