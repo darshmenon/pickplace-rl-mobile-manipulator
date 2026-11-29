@@ -12,6 +12,8 @@ import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 
+from pickplace_rl_mobile.pad_joints import fix_pad_joints
+
 import pytest
 
 URDF_DIR = os.path.join(os.path.dirname(__file__), '..', 'urdf')
@@ -33,11 +35,13 @@ def _package_dirs():
     return out
 
 
-def _convert(urdf_name):
+def _convert(urdf_name, fixed_pads=False):
     if shutil.which('gz') is None:
         pytest.skip('gz not installed')
     pkgs = _package_dirs()
     text = open(os.path.join(URDF_DIR, urdf_name)).read()
+    if fixed_pads:
+        text = fix_pad_joints(text)
     text = re.sub(r'package://([A-Za-z0-9_]+)/',
                   lambda m: 'file://' + pkgs.get(m.group(1), m.group(1)) + '/', text)
     with tempfile.TemporaryDirectory() as tmp:
@@ -50,9 +54,10 @@ def _convert(urdf_name):
     return ET.fromstring(res.stdout[res.stdout.index('<sdf'):])
 
 
+@pytest.mark.parametrize('fixed_pads', [False, True])
 @pytest.mark.parametrize('urdf', ['mobile_ur3_vel.urdf', 'mobile_ur3.urdf'])
-def test_finger_and_pad_friction_in_converted_sdf(urdf):
-    root = _convert(urdf)
+def test_finger_and_pad_friction_in_converted_sdf(urdf, fixed_pads):
+    root = _convert(urdf, fixed_pads)
     found = {}
     for link in root.iter('link'):
         if link.get('name') in LINKS:

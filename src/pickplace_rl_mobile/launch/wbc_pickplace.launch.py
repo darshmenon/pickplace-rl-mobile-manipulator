@@ -51,6 +51,9 @@ def _setup(context):
             'physics': 'gz-physics-bullet-featherstone-plugin',
         }.items(),
     )
+    # rigid pads (FIXED_PAD_ANGLE, see pad_joints.py) meet on air near 0.55 rad, so the
+    # "closed on air" limit has to sit below that
+    pads = {'grasp_finger_max': 0.45} if os.environ.get('FIXED_PAD_ANGLE', '').strip() else {}
     wbc = Node(
         package='pickplace_rl_mobile',
         executable='wbc_node',
@@ -67,6 +70,7 @@ def _setup(context):
             'target_pos': [0.5, 0.14, 0.14],
             'gravity_ff': 0.0,
             'descend_tol': 0.004,
+            **pads,
         }],
     )
     # retry: the call times out when the sim is still busy loading, which

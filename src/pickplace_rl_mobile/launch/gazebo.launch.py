@@ -115,6 +115,11 @@ def generate_launch_description():
 
     with open(urdf_path, 'r') as f:
         raw_urdf = f.read()
+    # opt-in gripper variant: FIXED_PAD_ANGLE=<rad> fixes the finger pad joints (see pad_joints.py)
+    pad_angle = os.environ.get('FIXED_PAD_ANGLE', '').strip()
+    if pad_angle:
+        from pickplace_rl_mobile.pad_joints import fix_pad_joints
+        raw_urdf = fix_pad_joints(raw_urdf, float(pad_angle))
 
     # Resolve package:// URIs to absolute paths for robot_state_publisher and Gazebo
     robot_description = resolve_package_uris(raw_urdf)
