@@ -11,13 +11,18 @@ from types import MethodType, SimpleNamespace as NS
 import numpy as np
 import pytest
 
-pytest.importorskip('rclpy')
-pytest.importorskip('control_msgs')  # not part of the ros-base image
+from pickplace_rl_mobile.cube_slot import CubeFollower
+from pickplace_rl_mobile.grasp_check import DropDetector, GraspTracker, ReleaseSequence
 
-from pickplace_rl_mobile.cube_slot import CubeFollower  # noqa: E402
-from pickplace_rl_mobile.grasp_check import (  # noqa: E402
-    DropDetector, GraspTracker, ReleaseSequence)
-from pickplace_rl_mobile.wbc_node import WbcNode, _LIFT_Z  # noqa: E402
+# a skip mark, not importorskip: under the ROS pytest plugins a module-level skip drops every test
+try:
+    import control_msgs.action  # noqa: F401  (not part of the ros-base image)
+    from pickplace_rl_mobile.wbc_node import WbcNode, _LIFT_Z
+    _MISSING = ''
+except ImportError as e:
+    _MISSING = str(e)
+
+pytestmark = pytest.mark.skipif(bool(_MISSING), reason=f'ROS packages missing: {_MISSING}')
 
 START = np.array([0.45, 0.0, 0.1325])
 LINK = np.array([0.1, 0.2, 0.3])

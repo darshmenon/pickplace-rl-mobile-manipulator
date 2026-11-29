@@ -15,7 +15,7 @@ jobs:
       - name: Install dependencies
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends python3-pip python3-pytest ros-humble-xacro
+          apt-get install -y --no-install-recommends python3-pip python3-pytest ros-humble-xacro ros-humble-control-msgs
           pip3 install torch --index-url https://download.pytorch.org/whl/cpu
           pip3 install "numpy<2" mujoco==3.6.0 gymnasium stable-baselines3 sb3-contrib
 
