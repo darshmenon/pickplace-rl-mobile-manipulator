@@ -93,6 +93,7 @@ class ReleaseSequence:
         self._next('done')
 
     def step(self, finger, cube_pos, pinch_pos):
+        """`cube_pos` is None when the cube pose is not current; that can never confirm a place."""
         if self.stage == 'done':
             return self.stage
         self._ticks += 1
@@ -109,6 +110,10 @@ class ReleaseSequence:
                 self._next('settle')
             elif late:
                 self._fail('gripper did not retract')
+        elif cube_pos is None:
+            self._recent = []
+            if late:
+                self._fail('cube pose lost')
         else:
             self._recent = (self._recent + [np.array(cube_pos, dtype=float)])[-STILL_TICKS:]
             flat = abs(cube_pos[2] - self.rest_z) <= REST_Z_TOL

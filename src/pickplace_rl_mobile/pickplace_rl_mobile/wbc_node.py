@@ -41,6 +41,8 @@ _ARM_JOINT_NAMES = [
     'wrist_1_joint', 'wrist_2_joint', 'wrist_3_joint',
 ]
 
+_STALE_MSGS = 5  # pose messages in a row without the cube before its pose counts as lost
+
 
 class WbcNode(Node):
     def __init__(self):
@@ -168,6 +170,12 @@ class WbcNode(Node):
             return
         self.object_pos = pos.copy()
         self.perception_received = True
+
+    def _cube_pose_now(self):
+        """The cube pose for the release checks, or None when the feed has lost the cube."""
+        if self.gt_object and not self.use_perception and self.cube.missed >= _STALE_MSGS:
+            return None
+        return self.object_pos
 
     def _on_safety(self, msg):
         try:
@@ -311,7 +319,7 @@ class WbcNode(Node):
     def _tick_release(self):
         pinch = self.env.data.site_xpos[self.ctrl.pinch_id]
         before = self.release.stage
-        stage = self.release.step(self.finger, self.object_pos, pinch)
+        stage = self.release.step(self.finger, self._cube_pose_now(), pinch)
         if stage != before:
             self.get_logger().info(f'release: {stage} pinch={np.round(pinch, 3).tolist()} '
                                    f'cube={np.round(self.object_pos, 4).tolist()}')
@@ -335,6 +343,8 @@ class WbcNode(Node):
     def _report_place(self):
         if not (self.use_perception or self.gt_object):
             self.get_logger().warn('place NOT confirmed (no cube pose feed to check it)')
+        elif self._cube_pose_now() is None:
+            self.get_logger().warn('place NOT confirmed by the cube pose (cube pose lost)')
         elif not self.release.ok:
             self.get_logger().warn(f'place NOT confirmed by the cube pose ({self.release.reason})')
         elif not self.tracker.placed(self.object_pos, self.target):
