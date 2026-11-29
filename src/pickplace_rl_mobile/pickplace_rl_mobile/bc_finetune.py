@@ -227,7 +227,11 @@ def main():
     p.add_argument('--cube-success', action='store_true',
                    help='target on the platform, success judged on the resting cube '
                         '(use demos collected with the same flag)')
+    p.add_argument('--seed', type=int, default=None,
+                   help='torch seed for weights and batches (default torch\'s own fixed one)')
     args = p.parse_args()
+    if args.seed is not None:
+        torch.manual_seed(args.seed)
 
     os.makedirs(args.save_dir, exist_ok=True)
     demos = load_demos(args.demos)
