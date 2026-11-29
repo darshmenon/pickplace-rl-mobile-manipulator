@@ -192,6 +192,21 @@ What the runs show: a longer critic warm-up made the collapse worse, and a slowe
 
 ---
 
+## Check your arm
+
+If the arm does not move, [armdoc](https://github.com/darshmenon/armdoc) reads the running system and names a likely cause. It changes nothing.
+
+```bash
+source /opt/ros/humble/setup.bash
+python3 -m venv --system-site-packages ~/doctor-venv && source ~/doctor-venv/bin/activate
+pip install armdoc
+armdoc --once 10 --moveit      # drop --moveit if MoveIt is not running
+```
+
+This has not been run against this repository's Gazebo launch. A report with no errors does not prove the pick will succeed.
+
+---
+
 ## RL System
 
 ### Algorithm: TQC (Truncated Quantile Critics)
