@@ -51,3 +51,13 @@ def test_model_has_both_cameras_and_a_shifted_platform():
     assert model.camera('base_cam').id >= 0 and model.camera('wrist_cam').id >= 0
     assert model.geom('platform').pos[0] == pytest.approx(mt.CUBE_X + 0.5)
     assert model.geom('bin_wall_3').id >= 0
+
+
+def test_target_height_option_moves_only_the_release_height():
+    default = mt.MobilePickEnv(0.0, with_bin=True)
+    low = mt.MobilePickEnv(0.0, with_bin=True, target_z=0.1375)
+    for env in (default, low):
+        env.reset(seed=1)
+    assert low.target_pos[2] == pytest.approx(0.1375)
+    assert np.allclose(low.target_pos[:2], default.target_pos[:2])
+    assert default.target_pos[2] == pytest.approx(0.15)

@@ -87,8 +87,9 @@ def build_model(distance=0.0, with_bin=False):
 class MobilePickEnv(pm.PickPlaceEnvMuJoCo):
     """Cube-judged env with the workstation `distance` metres farther along x."""
 
-    def __init__(self, distance=0.0, with_bin=False, **kwargs):
+    def __init__(self, distance=0.0, with_bin=False, target_z=None, **kwargs):
         self.distance = float(distance)
+        self.target_z = target_z  # release height of the cube centre; None keeps the default
         self._rng = None
         original = pm._build_model
         pm._build_model = lambda: build_model(self.distance, with_bin)
@@ -111,6 +112,8 @@ class MobilePickEnv(pm.PickPlaceEnvMuJoCo):
             self.object_pos[:2] = x, y
             self.target_pos = np.array(PLATFORM_TARGET_POS, dtype=np.float32)
             self.target_pos[0] += self.distance
+            if self.target_z is not None:
+                self.target_pos[2] = self.target_z
             marker = self.model.geom('target_marker').id
             self.model.geom_pos[marker] = [*self.target_pos[:2], pm._PLATFORM_TOP + 0.001]
         super()._spawn_object(x, y, z)
@@ -215,6 +218,8 @@ def main():
                    help='workstation offsets in metres, used in turn over the seeds')
     p.add_argument('--drive', choices=['none', 'skill'], default='none',
                    help='skill: separate drive-up skill first (unstable, see mobile_task notes)')
+    p.add_argument('--target-z', type=float, default=None,
+                   help='release height of the cube centre in metres (default 0.15)')
     p.add_argument('--episodes', type=int, default=5)
     p.add_argument('--seed', type=int, default=0)
     p.add_argument('--out', help='append one JSON line per episode')
@@ -224,7 +229,7 @@ def main():
     for i in range(args.episodes):
         distance = args.distance[i % len(args.distance)]
         if distance not in envs:
-            env = MobilePickEnv(distance, with_bin=level1)
+            env = MobilePickEnv(distance, with_bin=level1, target_z=args.target_z)
             envs[distance] = (env, WholeBodyController(env, ee_site='pinch'))
         rec = run_episode(*envs[distance], args.seed + i, drive=args.drive == 'skill',
                           max_steps=600)
