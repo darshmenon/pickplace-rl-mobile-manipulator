@@ -17,6 +17,8 @@ Flags (thresholds are fixed constants, set before any real data was read):
                 IDLE_EDGE_STEPS at the start or end
     NO_FRAMES   camera frames missing, or fewer than FRAME_MIN_RATIO of the steps
     FAILED      success is 0; a missing `success` skips this check and says so
+    MALFORMED   an array is not numeric, t/state/action differ in length, or success is not a
+                single finite number; the episode is flagged, never passed and never a crash
 Exit 0 clean, 1 any flag, 2 nothing readable.
 """
 import argparse
@@ -47,16 +49,23 @@ def _times(t, flags, label):
 def check(ep):
     """Return (flags, skipped) for one episode dict of arrays."""
     flags, skipped = [], []
-    arrays = {k: np.asarray(v, dtype=float) for k, v in ep.items() if k in
-              ('t', 'state', 'action', 'frame_t')}
+    try:
+        arrays = {k: np.asarray(v, dtype=float) for k, v in ep.items() if k in
+                  ('t', 'state', 'action', 'frame_t')}
+    except (TypeError, ValueError):
+        return ['MALFORMED not numeric'], skipped
     if any(not np.all(np.isfinite(a)) for a in arrays.values()):
         flags.append('NAN')
         return flags, skipped
     t, act = arrays.get('t'), arrays.get('action')
     if t is None or act is None:
         return ['MISSING t or action'], skipped
+    if t.ndim != 1 or len({len(t), len(arrays.get('state', t)), len(act)}) != 1:
+        return ['MALFORMED lengths of t, state and action differ'], skipped
     if len(t) < MIN_STEPS:
         flags.append('SHORT')
+    if len(t) == 0:
+        return flags, skipped
     _times(t, flags, 'control')
     if 'frame_t' in arrays:
         _times(arrays['frame_t'], flags, 'camera')
@@ -70,7 +79,11 @@ def check(ep):
     if still.mean() > IDLE_FRAC or (long_enough and (still[:edge].all() or still[-edge:].all())):
         flags.append('IDLE')
     if 'success' in ep:
-        if not bool(np.asarray(ep['success']).item()):
+        ok = np.asarray(ep['success'], dtype=float) if np.ndim(ep['success']) == 0 or \
+            np.size(ep['success']) == 1 else None
+        if ok is None or not np.all(np.isfinite(ok)):
+            flags.append('MALFORMED success')
+        elif not bool(ok.item()):
             flags.append('FAILED')
     else:
         skipped.append('success')

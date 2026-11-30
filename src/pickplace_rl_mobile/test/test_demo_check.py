@@ -67,3 +67,34 @@ def test_run_reports_files_and_unreadable(tmp_path):
     report, bad = dc.run([str(tmp_path)])
     assert [r['file'] for r in report] == ['a.npz'] and len(bad) == 1
     assert dc.main([str(tmp_path / 'empty')]) == 2
+
+
+def _base(n=100):
+    return dict(t=np.arange(n) * 0.05, state=np.zeros((n, 6)), action=np.ones((n, 7)))
+
+
+def test_empty_episode_is_flagged_not_a_crash():
+    ep = dict(t=np.array([]), state=np.zeros((0, 6)), action=np.zeros((0, 7)))
+    assert 'SHORT' in dc.check(ep)[0]
+
+
+def test_unequal_lengths_are_flagged():
+    ep = _base()
+    ep['state'] = np.zeros((90, 6))
+    assert dc.check(ep)[0] == ['MALFORMED lengths of t, state and action differ']
+
+
+def test_non_numeric_time_is_flagged_not_a_crash():
+    ep = _base(2)
+    ep['t'] = np.array(['a', 'b'])
+    assert dc.check(ep)[0] == ['MALFORMED not numeric']
+
+
+def test_nan_or_array_success_is_flagged_not_passed():
+    for bad in (np.nan, np.array([1, 0])):
+        ep = _base()
+        ep['success'] = bad
+        assert dc.check(ep)[0] == ['MALFORMED success']
+    ep = _base()
+    ep['success'] = np.array([1])
+    assert dc.check(ep)[0] == []

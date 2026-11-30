@@ -107,3 +107,18 @@ def test_shadow_state_gives_the_same_jacobian_and_heading(rig):
         got, _ = ctrl._jacobian(ctrl.site_id)
         assert np.allclose(env.base_pose, pose) and np.isclose(pose[2], base[2])
         assert np.allclose(got, want)
+
+
+def test_yaw_pull_is_off_by_default_and_pulls_toward_zero_when_on(rig):
+    env, ctrl = rig
+    q, base = next(_configs(1, seed=11))
+    _set(env, q, np.array([0.0, 0.0, 1.5]))
+    err = np.array([0.02, -0.01, 0.0])
+    off = ctrl._solve(err, np.array([0.0, 0.0, -1.0]), posture_gain=0.0)
+    ctrl.yaw_pull = 1.0
+    try:
+        on = ctrl._solve(err, np.array([0.0, 0.0, -1.0]), posture_gain=0.0)
+    finally:
+        ctrl.yaw_pull = 0.0
+    assert WholeBodyController(env).yaw_pull == 0.0
+    assert on[7] < off[7]  # yaw is positive, so the pull lowers the commanded yaw rate

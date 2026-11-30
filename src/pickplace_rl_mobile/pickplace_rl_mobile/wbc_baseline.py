@@ -63,7 +63,7 @@ class WholeBodyController:
     def __init__(self, env: PickPlaceEnvMuJoCo, ee_site='pinch',
                  base_weight=2.0, arm_weight=0.02, damping=1e-3, lock_base_fine=False,
                  q_nom=None, use_external=False, grav_ff=_GRAV_FF, grasp_tol=0.02, descend_tol=0.012,  # noqa: E501
-                 max_regrasps=0):
+                 max_regrasps=0, yaw_pull=0.0):
         # use_external=False sends everything through the normalised 9-D action,
         # so recorded demos are exactly reproducible by a policy
         self.env = env
@@ -72,6 +72,10 @@ class WholeBodyController:
         # episode started and holds still for the lift. Nothing changes before the first
         # failed lift. 0 keeps the single-attempt behaviour.
         self.max_regrasps = int(max_regrasps)
+        # opt-in: a null-space pull of the base yaw back toward zero. Base yaw and shoulder pan are
+        # redundant for the pinch position, and a far cube can pull the base round by ~100 degrees,
+        # where its forward motion points sideways and the approach stalls. 0 keeps the old behaviour.
+        self.yaw_pull = float(yaw_pull)
         self.use_external = use_external
         self.descend_tol = descend_tol  # xy error that releases the final descent
         self.grasp_tol = grasp_tol  # pinch-to-cube distance at which the gripper closes
@@ -138,6 +142,9 @@ class WholeBodyController:
         q = self.env.joint_positions[:6]
         qd_post = np.zeros(8)
         qd_post[:6] = posture_gain * (self.q_nom - q)
+        if self.yaw_pull:
+            yaw = self.env.base_pose[2]
+            qd_post[7] = -self.yaw_pull * np.arctan2(np.sin(yaw), np.cos(yaw))
         return qd + N @ qd_post
 
     # ------------------------------------------------------------------

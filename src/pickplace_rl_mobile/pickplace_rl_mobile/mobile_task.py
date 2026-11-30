@@ -220,6 +220,8 @@ def main():
                    help='skill: separate drive-up skill first (unstable, see mobile_task notes)')
     p.add_argument('--target-z', type=float, default=None,
                    help='release height of the cube centre in metres (default 0.15)')
+    p.add_argument('--yaw-pull', type=float, default=0.0,
+                   help='null-space pull of the base yaw toward zero (default off)')
     p.add_argument('--episodes', type=int, default=5)
     p.add_argument('--seed', type=int, default=0)
     p.add_argument('--out', help='append one JSON line per episode')
@@ -230,7 +232,8 @@ def main():
         distance = args.distance[i % len(args.distance)]
         if distance not in envs:
             env = MobilePickEnv(distance, with_bin=level1, target_z=args.target_z)
-            envs[distance] = (env, WholeBodyController(env, ee_site='pinch'))
+            envs[distance] = (env, WholeBodyController(env, ee_site='pinch',
+                                                       yaw_pull=args.yaw_pull))
         rec = run_episode(*envs[distance], args.seed + i, drive=args.drive == 'skill',
                           max_steps=600)
         line = json.dumps({'check': args.check, **rec})
