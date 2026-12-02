@@ -61,3 +61,13 @@ def test_target_height_option_moves_only_the_release_height():
     assert low.target_pos[2] == pytest.approx(0.1375)
     assert np.allclose(low.target_pos[:2], default.target_pos[:2])
     assert default.target_pos[2] == pytest.approx(0.15)
+
+
+def test_cube_tilt_is_zero_flat_and_45_on_an_edge():
+    from pickplace_rl_mobile.mobile_task import cube_tilt_deg
+    assert cube_tilt_deg(np.eye(3).ravel()) == 0.0
+    c = np.cos(np.pi / 4)
+    edge = np.array([[1, 0, 0], [0, c, -c], [0, c, c]])
+    assert abs(cube_tilt_deg(edge.ravel()) - 45.0) < 1e-6
+    yawed = np.array([[0, -1, 0], [1, 0, 0], [0, 0, 1]])
+    assert cube_tilt_deg(yawed.ravel()) == 0.0

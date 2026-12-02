@@ -72,9 +72,10 @@ class WholeBodyController:
         # episode started and holds still for the lift. Nothing changes before the first
         # failed lift. 0 keeps the single-attempt behaviour.
         self.max_regrasps = int(max_regrasps)
-        # opt-in: a null-space pull of the base yaw back toward zero. Base yaw and shoulder pan are
-        # redundant for the pinch position, and a far cube can pull the base round by ~100 degrees,
-        # where its forward motion points sideways and the approach stalls. 0 keeps the old behaviour.
+        # opt-in: a null-space pull of the base yaw back toward zero. Base yaw and shoulder pan
+        # are redundant for the pinch position, and a far cube can pull the base round by about
+        # 100 degrees. It stops that swing, but it did not stop the far-cube stall (level 1c).
+        # 0 keeps the old behaviour.
         self.yaw_pull = float(yaw_pull)
         self.use_external = use_external
         self.descend_tol = descend_tol  # xy error that releases the final descent

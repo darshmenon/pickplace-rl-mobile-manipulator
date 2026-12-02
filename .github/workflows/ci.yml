@@ -26,4 +26,7 @@ jobs:
           source /opt/ros/humble/setup.bash
           export PYTHONPATH="$PWD:$PYTHONPATH"
           # lint tests are left out until the existing style errors are fixed
-          python3 -m pytest -rs test --ignore=test/test_flake8.py --ignore=test/test_pep257.py --ignore=test/test_copyright.py
+          python3 -m pytest -rs --junitxml=junit.xml test --ignore=test/test_flake8.py --ignore=test/test_pep257.py --ignore=test/test_copyright.py
+      - name: Check the run was not quietly small
+        working-directory: src/pickplace_rl_mobile
+        run: python3 ../../scripts/check_pytest_report.py junit.xml --min-tests 100 --max-skipped 12

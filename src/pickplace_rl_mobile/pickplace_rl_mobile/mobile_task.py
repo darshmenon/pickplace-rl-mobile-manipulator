@@ -35,6 +35,8 @@ BIN_HALF = 0.08               # inner half width of the bin
 BIN_WALL = 0.005              # half thickness of a wall
 BIN_HEIGHT = 0.03
 REST_Z = 0.1325
+CMD_MOVE = 0.005              # m/s of commanded base speed that counts as asked to move
+NO_MOVE_STEP = 0.0005         # m of base travel in one step that counts as not moving
 STANDOFF = CUBE_X             # the drive skill stops this far short of the cube along x
 IMAGE_SIZE = 96
 
@@ -126,6 +128,16 @@ def in_bin(cube_pos, bin_xy, cube_half=pm._OBJECT_HALF_SIZE):
                 and abs(cube_pos[2] - REST_Z) <= 0.004)
 
 
+def cube_tilt_deg(xmat):
+    """Angle in degrees between the cube's most upright axis and vertical (0 is resting flat).
+
+    xmat is the flat 9 element body rotation matrix; its last row holds the vertical component of
+    the three cube axes, so a cube lying on any face reads 0 and one on an edge reads 45.
+    """
+    up = float(np.max(np.abs(np.asarray(xmat, dtype=float).reshape(3, 3)[2])))
+    return float(np.degrees(np.arccos(min(1.0, up))))
+
+
 def drive_command(base_pose, goal_x):
     """(linear m/s, angular rad/s, arrived) to roll along y = 0 up to goal_x and stop there."""
     x, y, yaw = base_pose
@@ -151,7 +163,8 @@ def run_episode(env, ctrl, seed, drive=True, max_steps=500, retract_steps=15,
     env.max_episode_steps = max_steps + retract_steps + settle_steps
     start = env.real_object_pos.copy()
     rec = dict(seed=int(seed), distance=env.distance, arrived=not drive, picked=False,
-               released=False, env_success=False, steps=0, drive_steps=0)
+               released=False, env_success=False, steps=0, drive_steps=0,
+               cmd_no_move_steps=0)
     base_path = [env.base_pose[:2].copy()]
     info, done = {}, False
 
@@ -159,6 +172,10 @@ def run_episode(env, ctrl, seed, drive=True, max_steps=500, retract_steps=15,
         out = _step(env, action)
         rec['steps'] += 1
         base_path.append(env.base_pose[:2].copy())
+        # the base was commanded to roll but did not move: a stall the controller cannot see
+        if abs(env._cmd_linear) > CMD_MOVE and (
+                np.linalg.norm(base_path[-1] - base_path[-2]) < NO_MOVE_STEP):
+            rec['cmd_no_move_steps'] += 1
         cube = env.real_object_pos
         pinch = env.data.site_xpos[ctrl.pinch_id]
         # picked by the true poses: cube up and between the fingers
@@ -204,6 +221,8 @@ def run_episode(env, ctrl, seed, drive=True, max_steps=500, retract_steps=15,
     cube = env.real_object_pos
     rec['in_bin'] = rec['released'] and in_bin(cube, env.target_pos[:2])
     rec['cube_end'] = [round(float(v), 4) for v in cube]
+    rec['cube_tilt_deg'] = round(cube_tilt_deg(
+        env.data.xmat[env._object_body_id]), 1)
     rec['target_err'] = round(float(np.linalg.norm(cube[:2] - env.target_pos[:2])), 4)
     rec['base_travel'] = round(float(
         np.linalg.norm(np.diff(np.array(base_path), axis=0), axis=1).sum()), 3)
@@ -222,6 +241,8 @@ def main():
                    help='release height of the cube centre in metres (default 0.15)')
     p.add_argument('--yaw-pull', type=float, default=0.0,
                    help='null-space pull of the base yaw toward zero (default off)')
+    p.add_argument('--base-weight', type=float, default=2.0,
+                   help='penalty on base motion (default 2.0, lower moves the base more)')
     p.add_argument('--episodes', type=int, default=5)
     p.add_argument('--seed', type=int, default=0)
     p.add_argument('--out', help='append one JSON line per episode')
@@ -233,7 +254,8 @@ def main():
         if distance not in envs:
             env = MobilePickEnv(distance, with_bin=level1, target_z=args.target_z)
             envs[distance] = (env, WholeBodyController(env, ee_site='pinch',
-                                                       yaw_pull=args.yaw_pull))
+                                                       yaw_pull=args.yaw_pull,
+                                                       base_weight=args.base_weight))
         rec = run_episode(*envs[distance], args.seed + i, drive=args.drive == 'skill',
                           max_steps=600)
         line = json.dumps({'check': args.check, **rec})

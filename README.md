@@ -116,6 +116,20 @@ python3 -m pickplace_rl_mobile.bc_finetune --cube-success --demos demos/wbc_cube
 python3 -m pickplace_rl_mobile.failure_benchmark --cube-success --clone rl_models/mujoco_cube_v1/tqc_bc.zip --stats-demos demos/wbc_cube_v1.npz --seed-start 5000 --seeds 200
 ```
 
+### Mobile pick task (level 1, not reached)
+
+`mobile_task --check level1` puts the platform, cube and bin at a distance D in front of the base and runs the whole-body controller from pick to bin, judged by the true cube pose (`in_bin`: flat on the bin floor, inside the walls). Each row is 20 episodes on seeds used once, with the pass rule (16 of 20 in the bin at D = 0) written and hashed before the run.
+
+| Run | Change | D = 0 | D = 0.5 | D = 1.0 | D = 1.5 |
+|---|---|---|---|---|---|
+| level 1 | none | 9 | 12 | 4 | 0 |
+| level 1b | release 5 mm above the floor instead of 17 mm | 14 | 13 | | |
+| level 1c | base yaw pull (default release height) | 12 | 10 | | |
+| level 1d | yaw pull, far cubes | | | 0 | 0 |
+| level 1e | base weight 0.5 | 11 | 12 | | |
+
+No run reached 16 of 20, so the level is not passed. `scripts/failure_sort.py` splits the misses: a never-picked stall (3 to 6 of 20 at D up to 0.5), a cube released over the bin that does not end flat (2 to 8 of 20), and at D of 1.0 and more nearly every run ends early without a pick (cause not found). The environment's own success flag disagrees with the true-pose judge in about one run in ten, so the judge is the score. `scripts/failure_chart.py` draws the groups (`docs/level1_failures.png`). Simulation only; these are single-controller runs, not a success rate.
+
 ---
 
 ## DAgger on the Clone
