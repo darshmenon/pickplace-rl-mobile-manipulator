@@ -22,6 +22,17 @@ DROP_TICKS = 3         # for this many control ticks in a row
 FALL_DROP = 0.05       # a cube this far below its start height has left the platform
 
 
+def tilt_deg(xmat):
+    """Angle in degrees between the cube's most upright axis and vertical (0 is resting flat).
+
+    xmat is the flat 9 element body rotation matrix; its last row holds the vertical component of
+    the three cube axes, so a cube lying on any face reads 0 and one on an edge reads 45. A cube
+    leaning on a bin wall can sit 10 mm too high and still pass a height-only check.
+    """
+    up = float(np.max(np.abs(np.asarray(xmat, dtype=float).reshape(3, 3)[2])))
+    return float(np.degrees(np.arccos(min(1.0, up))))
+
+
 def is_held(finger, cube_pos, pinch_pos, finger_min, finger_max, xy_tol=HELD_XY, z_tol=HELD_Z):
     """Fingers closed on something (not air) and the cube sits between the pads."""
     rel = np.asarray(cube_pos, dtype=float) - np.asarray(pinch_pos, dtype=float)

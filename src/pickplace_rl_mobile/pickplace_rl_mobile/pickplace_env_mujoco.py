@@ -34,6 +34,7 @@ import numpy as np
 import mujoco
 import mujoco.viewer
 
+from pickplace_rl_mobile.grasp_check import tilt_deg
 from pickplace_rl_mobile.pickplace_env_base import (
     PickPlaceEnvBase, _ARM_MOUNT_XYZ, _BASE_SPAWN_Z, _PLATFORM_TOP,
 )
@@ -238,6 +239,9 @@ class PickPlaceEnvMuJoCo(PickPlaceEnvBase):
         self.base_pose = np.array([bx, by, float(np.arctan2(np.sin(byaw), np.cos(byaw)))])
         self.real_object_pos = d.xpos[self._object_body_id].copy()
         self._joint_states_received = True
+
+    def _cube_tilt_deg(self):
+        return tilt_deg(self.data.xmat[self._object_body_id])
 
     # ------------------------------------------------------------------
     # End-effector point. The base class uses the UR3 flange (DH FK). With

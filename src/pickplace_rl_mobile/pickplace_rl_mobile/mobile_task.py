@@ -23,7 +23,7 @@ import mujoco
 import numpy as np
 
 from pickplace_rl_mobile import pickplace_env_mujoco as pm
-from pickplace_rl_mobile.grasp_check import cube_lifted, is_held
+from pickplace_rl_mobile.grasp_check import cube_lifted, is_held, tilt_deg
 from pickplace_rl_mobile.pickplace_env_base import PLATFORM_TARGET_POS
 from pickplace_rl_mobile.wbc_baseline import WholeBodyController, _DOWN
 
@@ -128,14 +128,7 @@ def in_bin(cube_pos, bin_xy, cube_half=pm._OBJECT_HALF_SIZE):
                 and abs(cube_pos[2] - REST_Z) <= 0.004)
 
 
-def cube_tilt_deg(xmat):
-    """Angle in degrees between the cube's most upright axis and vertical (0 is resting flat).
-
-    xmat is the flat 9 element body rotation matrix; its last row holds the vertical component of
-    the three cube axes, so a cube lying on any face reads 0 and one on an edge reads 45.
-    """
-    up = float(np.max(np.abs(np.asarray(xmat, dtype=float).reshape(3, 3)[2])))
-    return float(np.degrees(np.arccos(min(1.0, up))))
+cube_tilt_deg = tilt_deg
 
 
 def drive_command(base_pose, goal_x):
@@ -167,6 +160,7 @@ def run_episode(env, ctrl, seed, drive=True, max_steps=500, retract_steps=15,
                cmd_no_move_steps=0)
     base_path = [env.base_pose[:2].copy()]
     info, done = {}, False
+    last_cube = [env.real_object_pos.copy(), 0.0]  # cube position and its movement in one step
 
     def advance(action):
         out = _step(env, action)
@@ -177,6 +171,8 @@ def run_episode(env, ctrl, seed, drive=True, max_steps=500, retract_steps=15,
                 np.linalg.norm(base_path[-1] - base_path[-2]) < NO_MOVE_STEP):
             rec['cmd_no_move_steps'] += 1
         cube = env.real_object_pos
+        last_cube[1] = float(np.linalg.norm(cube - last_cube[0]))
+        last_cube[0] = cube.copy()
         pinch = env.data.site_xpos[ctrl.pinch_id]
         # picked by the true poses: cube up and between the fingers
         if cube_lifted(cube[2], start[2]) and is_held(
@@ -205,6 +201,12 @@ def run_episode(env, ctrl, seed, drive=True, max_steps=500, retract_steps=15,
         _, _, term, trunc, info = advance(ctrl.act())
         done = term or trunc
     rec['env_success'] = bool(info.get('is_success'))
+    # what the env judge saw when it decided: steps since release, how fast the cube still moved,
+    # how tilted it was (the later in_bin is read after the retract and settle steps)
+    rec['judge_steps_after_release'] = (None if env._release_steps is None
+                                        else int(env._release_steps))
+    rec['judge_cube_speed'] = round(last_cube[1], 5)
+    rec['judge_tilt_deg'] = round(cube_tilt_deg(env.data.xmat[env._object_body_id]), 1)
     rec['released'] = env._release_steps is not None
     rec['max_phase'] = int(env.max_phase_reached)
     # lift the gripper straight up with the base still, then let the cube settle

@@ -53,3 +53,21 @@ def test_cube_in_the_air_moving_far_or_gripped_does_not_count():
     assert judge(env, [rest, rest], gripper=0.3) is False
     fallen_beside_the_target = [0.6, 0.27, 0.0325]  # within 10 cm, but past the platform edge
     assert judge(env, [fallen_beside_the_target, fallen_beside_the_target]) is False
+
+
+def test_a_leaning_cube_9mm_high_passes_without_the_tilt_limit_and_fails_with_it():
+    # the level 1e flag-only runs: cube about 10 mm up, inside the target, resting on a wall
+    env = make(True)
+    rest = [0.6, 0.18, 0.1325]
+    lean = [0.6, 0.18, 0.1325 + 0.009]
+    lean_mat = np.array([[1, 0, 0], [0, np.cos(0.6), -np.sin(0.6)],
+                         [0, np.sin(0.6), np.cos(0.6)]]).ravel()
+    flat_mat = np.eye(3).ravel()
+    env.max_tilt_deg = None
+    assert judge(env, [lean, lean]) is True  # the old judge cannot tell
+    env.max_tilt_deg = 10.0
+    env.data.xmat[env._object_body_id] = lean_mat
+    assert judge(env, [lean, lean]) is False
+    env.data.xmat[env._object_body_id] = flat_mat  # clean control, same limit
+    assert judge(env, [rest, rest]) is True
+    assert judge(env, [lean, lean]) is True  # raised but flat is still within the height limit

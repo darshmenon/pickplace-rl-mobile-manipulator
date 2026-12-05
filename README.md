@@ -127,8 +127,9 @@ python3 -m pickplace_rl_mobile.failure_benchmark --cube-success --clone rl_model
 | level 1c | base yaw pull (default release height) | 12 | 10 | | |
 | level 1d | yaw pull, far cubes | | | 0 | 0 |
 | level 1e | base weight 0.5 | 11 | 12 | | |
+| level 1f | release 5 mm above the floor, yaw pull, base weight 0.5 together | 10 | 8 | | |
 
-No run reached 16 of 20, so the level is not passed. `scripts/failure_sort.py` splits the misses: a never-picked stall (3 to 6 of 20 at D up to 0.5), a cube released over the bin that does not end flat (2 to 8 of 20), and at D of 1.0 and more nearly every run ends early without a pick (cause not found). The environment's own success flag disagrees with the true-pose judge in about one run in ten, so the judge is the score. `scripts/failure_chart.py` draws the groups (`docs/level1_failures.png`). Simulation only; these are single-controller runs, not a success rate.
+No run reached 16 of 20, so the level is not passed. The best D = 0 result is level 1b, 14 of 20 (seeds 200 to 219); putting its low release together with the yaw pull and the lower base weight (level 1f, seeds 700 to 719) was worse, 10 of 20, so the changes do not add up. `scripts/failure_sort.py` splits the misses: a never-picked stall (3 to 10 of 20 at D up to 0.5), a cube released over the bin that does not end flat (1 to 8 of 20), and at D of 1.0 and more nearly every run ends early without a pick (cause not found). The environment's own success flag disagrees with the true-pose judge in about one run in ten, so the judge is the score. `scripts/failure_chart.py` draws the groups (`docs/level1_failures.png`). `scripts/results_table.py RUN_DIR ...` prints the in-bin, env-flag and picked counts per run and distance straight from each `results.jsonl`, and says whether the run's rule file still matches its hash (`rule hash ok`, `RULE CHANGED` or `no hash file`), so the table above can be checked against it; `scripts/rescore.py` re-scores one run against its hashed rule. The table above matches its output for every row. Simulation only; these are single-controller runs, not a success rate.
 
 ---
 

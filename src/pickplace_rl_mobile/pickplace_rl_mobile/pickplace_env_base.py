@@ -40,6 +40,7 @@ STEP_COST = 1.0  # reward lost every step, so waiting is never free
 TARGET_POS = (0.6, 0.5, 0.15)
 # cube_success task: target on the platform, success judged on the cube once it rests
 PLATFORM_TARGET_POS = (0.6, 0.18, 0.15)
+MAX_TILT_DEG = None  # opt-in: a placed cube must also lie within this tilt
 PLACE_STILL = 0.002  # a released cube is at rest once it moves less than this in one step
 PLACE_SETTLE_STEPS = 15  # control steps the cube gets to come to rest after the release
 _UR3_JOINT_HIGH = np.array([2*np.pi,  2*np.pi,  np.pi,     2*np.pi,  2*np.pi,  2*np.pi])
@@ -520,6 +521,12 @@ class PickPlaceEnvBase(gym.Env):
                 break
         return obs, reward, terminated, truncated, info
 
+    max_tilt_deg = MAX_TILT_DEG
+
+    def _cube_tilt_deg(self):
+        """Tilt of the cube from flat; the base class has no orientation, so it reads 0."""
+        return 0.0
+
     def _judge_resting_cube(self, gripper_pos):
         """(placed, episode over) for a released cube: wait until it rests, then look at it."""
         self._release_steps += 1
@@ -532,7 +539,9 @@ class PickPlaceEnvBase(gym.Env):
         # and it travelled there
         placed = bool(still and gripper_pos < 0.1
                       and abs(obj[2] - self.object_start_pos[2]) < 0.01
-                      and place_confirmed(obj, self.target_pos, self.object_start_pos))
+                      and place_confirmed(obj, self.target_pos, self.object_start_pos)
+                      and (self.max_tilt_deg is None
+                           or self._cube_tilt_deg() <= self.max_tilt_deg))
         return placed, True
 
     def compute_reward(self):
