@@ -16,18 +16,25 @@ No demonstrations are used. The agent discovers useful behaviour purely from the
 - **Q-function Q(s,a)** — estimated cumulative reward if you take action `a` in state `s` and follow `π` thereafter. The critic learns this; the actor is updated to maximise it.
 - **Advantage** — `A(s,a) = Q(s,a) - V(s)`: how much better action `a` is vs the average. Used in actor gradient updates.
 
-**Observation Space (27-dim)**
+**Observation Space (46-dim by default)**
 ```
 joint_positions[6]   # arm joint angles (rad)
 joint_velocities[6]  # arm joint speeds (rad/s)
-finger_joint[1]      # gripper open/close position (0=open, ~0.8=closed)
+finger_position[1]   # gripper open/close position (0=open, ~0.8=closed)
 ee_pos[3]            # end-effector XYZ in world frame (via DH FK)
 obj_pos[3]           # pickup object XYZ (real Gazebo pose via gz bridge)
 ee_to_obj[3]         # vector from EE to object (obj_pos - ee_pos)
-grasped[1]           # binary: object currently grasped?
-phase[1]             # current curriculum phase (1–5)
+ee_to_target[3]      # vector from EE to the placement target
+obj_to_target[3]     # vector from the object to the placement target
+obj_in_base[3]       # object position in the base frame
+gripper_error[1]     # error to the desired open/closed state
+object_grasped[1]    # binary: object currently grasped?
+current_phase[1]     # current curriculum phase (1–5)
 base_pose[3]         # base x, y, heading θ (rad)
+prev_action[9]       # previous action, for temporal context
 ```
+
+The older 27-dim layout (the same fields without `ee_to_target`, `obj_to_target`, `obj_in_base`, `gripper_error` and `prev_action`) is still available as `observation_mode='legacy27'` for old checkpoints. The table in the README is the 46-dim layout and matches `pickplace_env_base.py`.
 
 `ee_to_obj` is a critical addition — it gives the network the direct error vector it needs to zero out. Without it, the network would have to subtract `ee_pos` from `obj_pos` internally every time, which is harder to learn.
 
@@ -386,7 +393,7 @@ if gripper_pos < 0.3:
 
 ## 13. VecNormalize
 
-The 27-dim observation contains quantities at very different scales:
+The 46-dim observation contains quantities at very different scales:
 - Joint angles: -6.28 to +6.28 rad
 - Positions: 0 to ~1.5m
 - Velocities: 0 to ~3 rad/s
