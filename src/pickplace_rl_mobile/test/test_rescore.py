@@ -51,3 +51,13 @@ def test_real_level1e_run_still_scores_the_same(tmp_path):
     if not os.path.isdir(real):
         pytest.skip('local run folder not present')
     assert rs.main([real, '--distance', '0', '--need', '16', '--seeds', '500-519']) == 1
+
+
+def test_rule_named_RULE_md_is_checked_against_RULE_sha256(tmp_path):
+    (tmp_path / 'RULE.md').write_text('later rule text')
+    digest = hashlib.sha256(b'later rule text').hexdigest()
+    (tmp_path / 'RULE.sha256').write_text(f'{digest}  RULE.md\n')
+    assert rs.check_hash(str(tmp_path)) is None
+    (tmp_path / 'RULE.md').write_text('edited after the fact')
+    assert 'changed after it was hashed' in rs.check_hash(str(tmp_path))
+    assert 'cannot check' in rs.check_hash(str(tmp_path / 'nowhere'))

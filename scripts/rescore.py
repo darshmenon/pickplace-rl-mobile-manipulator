@@ -3,11 +3,12 @@
 
     rescore.py RUN_DIR --distance 0 --need 16 --seeds 500-519
 
-RUN_DIR holds PASS_RULE.md, PASS_RULE.sha256 or PASS_RULE.md.sha (sha256sum format) and results.jsonl. The verdict is
-by the true pose field `in_bin` of the records, never the env success flag. The script refuses to
-give a verdict when the hash does not match, a seed is missing or repeated, or a seed lies outside
-the range the rule allows. The numbers `--distance`, `--need` and `--seeds` are taken from the rule
-text by the person running this; they are not parsed.
+RUN_DIR holds the rule (PASS_RULE.md with PASS_RULE.sha256 or PASS_RULE.md.sha, or RULE.md with
+RULE.sha256, sha256sum format) and results.jsonl. The verdict is by the true pose field `in_bin`
+of the records, never the env success flag. The script refuses to give a verdict when the hash
+does not match, a seed is missing or repeated, or a seed lies outside the range the rule allows.
+The numbers `--distance`, `--need` and `--seeds` are taken from the rule text by the person
+running this; they are not parsed.
 
 Exit 0 PASS, 1 FAIL, 2 the run cannot be scored (and why).
 """
@@ -25,17 +26,26 @@ def sha256_file(path):
 
 
 def check_hash(run_dir):
-    """None when PASS_RULE.md matches PASS_RULE.sha256, else the reason."""
-    rule = os.path.join(run_dir, 'PASS_RULE.md')
-    # earlier runs wrote PASS_RULE.md.sha, later ones PASS_RULE.sha256
-    names = [n for n in ('PASS_RULE.sha256', 'PASS_RULE.md.sha')
-             if os.path.exists(os.path.join(run_dir, n))]
-    try:
-        want = open(os.path.join(run_dir, names[0])).read().split()[0]
-        got = sha256_file(rule)
-    except (OSError, IndexError) as e:
-        return f'cannot check the rule hash: {e}'
-    return None if want == got else f'PASS_RULE.md changed after it was hashed ({got[:12]} vs {want[:12]})'
+    """None when the rule file matches its sha256 file, else the reason.
+
+    Accepts PASS_RULE.md with PASS_RULE.sha256 or PASS_RULE.md.sha (earlier runs), and RULE.md
+    with RULE.sha256 (the later runs).
+    """
+    for rule_name, hash_names in (('PASS_RULE.md', ('PASS_RULE.sha256', 'PASS_RULE.md.sha')),
+                                  ('RULE.md', ('RULE.sha256',))):
+        rule = os.path.join(run_dir, rule_name)
+        names = [n for n in hash_names if os.path.exists(os.path.join(run_dir, n))]
+        if not os.path.exists(rule) or not names:
+            continue
+        try:
+            want = open(os.path.join(run_dir, names[0])).read().split()[0]
+            got = sha256_file(rule)
+        except (OSError, IndexError) as e:
+            return f'cannot check the rule hash: {e}'
+        if want == got:
+            return None
+        return f'{rule_name} changed after it was hashed ({got[:12]} vs {want[:12]})'
+    return 'cannot check the rule hash: no rule file with a hash file'
 
 
 def score(records, distance, need, lo, hi):
