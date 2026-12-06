@@ -40,6 +40,7 @@ STEP_COST = 1.0  # reward lost every step, so waiting is never free
 TARGET_POS = (0.6, 0.5, 0.15)
 # cube_success task: target on the platform, success judged on the cube once it rests
 PLATFORM_TARGET_POS = (0.6, 0.18, 0.15)
+MAX_OBJ_DIST = 1.5  # episode ends when the cube is farther than this from the base
 MAX_TILT_DEG = None  # opt-in: a placed cube must also lie within this tilt
 PLACE_STILL = 0.002  # a released cube is at rest once it moves less than this in one step
 PLACE_SETTLE_STEPS = 15  # control steps the cube gets to come to rest after the release
@@ -522,6 +523,7 @@ class PickPlaceEnvBase(gym.Env):
         return obs, reward, terminated, truncated, info
 
     max_tilt_deg = MAX_TILT_DEG
+    max_obj_dist = MAX_OBJ_DIST
 
     def _cube_tilt_deg(self):
         """Tilt of the cube from flat; the base class has no orientation, so it reads 0."""
@@ -575,7 +577,7 @@ class PickPlaceEnvBase(gym.Env):
         obj_pos = self.real_object_pos if self.real_object_pos is not None else self.object_pos
 
         # Out-of-bounds penalty: robot wandered too far from target (avoid local optimum)
-        if np.linalg.norm(obj_pos[:2] - self.base_pose[:2]) > 1.5:
+        if np.linalg.norm(obj_pos[:2] - self.base_pose[:2]) > self.max_obj_dist:
             return -500.0, True
 
         # Base-over-object penalty: chassis (38×38cm) has driven on top of the cube.

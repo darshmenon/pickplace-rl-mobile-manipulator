@@ -89,8 +89,10 @@ def build_model(distance=0.0, with_bin=False):
 class MobilePickEnv(pm.PickPlaceEnvMuJoCo):
     """Cube-judged env with the workstation `distance` metres farther along x."""
 
-    def __init__(self, distance=0.0, with_bin=False, target_z=None, **kwargs):
+    def __init__(self, distance=0.0, with_bin=False, target_z=None, max_obj_dist=None, **kwargs):
         self.distance = float(distance)
+        if max_obj_dist is not None:
+            self.max_obj_dist = float(max_obj_dist)  # default keeps the env's 1.5 m cap
         self.target_z = target_z  # release height of the cube centre; None keeps the default
         self._rng = None
         original = pm._build_model
@@ -245,6 +247,8 @@ def main():
                    help='null-space pull of the base yaw toward zero (default off)')
     p.add_argument('--base-weight', type=float, default=2.0,
                    help='penalty on base motion (default 2.0, lower moves the base more)')
+    p.add_argument('--max-obj-dist', type=float, default=None,
+                   help='episode ends beyond this base to cube distance in metres (default 1.5)')
     p.add_argument('--episodes', type=int, default=5)
     p.add_argument('--seed', type=int, default=0)
     p.add_argument('--out', help='append one JSON line per episode')
@@ -254,7 +258,8 @@ def main():
     for i in range(args.episodes):
         distance = args.distance[i % len(args.distance)]
         if distance not in envs:
-            env = MobilePickEnv(distance, with_bin=level1, target_z=args.target_z)
+            env = MobilePickEnv(distance, with_bin=level1, target_z=args.target_z,
+                                max_obj_dist=args.max_obj_dist)
             envs[distance] = (env, WholeBodyController(env, ee_site='pinch',
                                                        yaw_pull=args.yaw_pull,
                                                        base_weight=args.base_weight))

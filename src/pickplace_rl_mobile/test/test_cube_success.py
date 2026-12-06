@@ -71,3 +71,13 @@ def test_a_leaning_cube_9mm_high_passes_without_the_tilt_limit_and_fails_with_it
     env.data.xmat[env._object_body_id] = flat_mat  # clean control, same limit
     assert judge(env, [rest, rest]) is True
     assert judge(env, [lean, lean]) is True  # raised but flat is still within the height limit
+
+
+def test_the_cube_distance_cap_ends_the_episode_and_can_be_raised():
+    env = make(True)
+    assert env.max_obj_dist == 1.5
+    env.real_object_pos = np.array([0.6, 0.0, 0.1325])
+    env.base_pose = np.array([-1.0, 0.0, 0.0])  # 1.6 m behind the cube
+    assert env.compute_reward() == (-500.0, True)
+    env.max_obj_dist = 2.0
+    assert env.compute_reward() != (-500.0, True)
