@@ -24,8 +24,8 @@ with the real simulated arm.
 Simplifications relative to the Gazebo backend:
   - The mobile base is 3 unconstrained world-frame DOFs (slide x, slide y,
     hinge yaw) driven by directly-set qvel, not real wheel/ground contact.
-  - The object is a fixed-size box; per-episode shape/size/friction domain
-    randomization is not applied (respawn just repositions it).
+  - The object is a fixed-size box; per-episode shape and size randomization
+    is not applied. Friction, mass and gravity draws are applied on reset.
 """
 
 import os
@@ -192,6 +192,12 @@ class PickPlaceEnvMuJoCo(PickPlaceEnvBase):
         self._object_body_id = self.model.body('pickup_object').id
         self._object_qpos_adr = self.model.joint('object_free').qposadr[0]
         self._object_qvel_adr = self.model.joint('object_free').dofadr[0]
+        # nominal physics, so each episode's draw is applied to these and never compounds
+        self._object_geoms = np.where(self.model.geom_bodyid == self._object_body_id)[0]
+        self._nominal_friction = self.model.geom_friction[self._object_geoms].copy()
+        self._nominal_mass = float(self.model.body_mass[self._object_body_id])
+        self._nominal_inertia = self.model.body_inertia[self._object_body_id].copy()
+        self._nominal_gravity = np.array(self.model.opt.gravity)
 
         mujoco.mj_forward(self.model, self.data)
 
@@ -321,13 +327,25 @@ class PickPlaceEnvMuJoCo(PickPlaceEnvBase):
         mujoco.mj_forward(self.model, self.data)
 
     def _respawn_object_randomized(self, x, y, z):
-        # Shape/size/friction randomization isn't modeled here (fixed-size
-        # box) — just reposition, same as the no-randomizer fallback.
+        # Shape and size are not randomised here (fixed-size box). Friction and mass are:
+        # the episode's draw scales the cube's sliding friction and shifts its mass.
+        params = self.randomizer.get_episode_params()
+        self.model.geom_friction[self._object_geoms, 0] = (
+            self._nominal_friction[:, 0] * params.get('friction', 1.0))
+        mass = max(0.2 * self._nominal_mass,
+                   self._nominal_mass + params.get('mass_noise', 0.0))
+        self.model.body_mass[self._object_body_id] = mass
+        self.model.body_inertia[self._object_body_id] = (
+            self._nominal_inertia * mass / self._nominal_mass)
+        mujoco.mj_setConst(self.model, self.data)
         self._spawn_object(x, y, z)
         return z
 
     def _randomize_gravity(self):
-        pass
+        noise = self.randomizer.get_episode_params().get('gravity_noise', 0.0)
+        gravity = self._nominal_gravity.copy()
+        gravity[2] -= noise
+        self.model.opt.gravity[:] = gravity
 
     def reset(self, seed=None, **kwargs):
         # start every episode from the model's initial state; otherwise the base
