@@ -60,7 +60,19 @@ def build_model(venv, demos, device='cpu'):
                policy_kwargs=dict(net_arch=[256, 256]))
 
 
-def behavior_clone(model, venv, demos, steps=8000, batch=512, lr=1e-3):
+def bc_loss(pred, target, close_weight=1.0):
+    """Mean squared error, with the gripper error (last action dim) multiplied by close_weight on
+    samples whose label closes the gripper (target > 0). close_weight 1 is plain MSE.
+
+    DAgger-2 never issues the close in most of its descend stalls and the close labels are a small
+    share of the data, so this makes a missed close cost more than a missed arm step.
+    """
+    w = torch.ones_like(target)
+    w[:, -1] = torch.where(target[:, -1] > 0, float(close_weight), 1.0)
+    return (w * (pred - target) ** 2).mean()
+
+
+def behavior_clone(model, venv, demos, steps=8000, batch=512, lr=1e-3, close_weight=1.0):
     actor = model.policy.actor
     opt = torch.optim.Adam(actor.parameters(), lr=lr)
     obs = torch.as_tensor(venv.normalize_obs(demos['obs']), dtype=torch.float32)
@@ -68,7 +80,7 @@ def behavior_clone(model, venv, demos, steps=8000, batch=512, lr=1e-3):
     n = len(obs)
     for i in range(steps):
         idx = torch.randint(0, n, (batch,))
-        loss = torch.nn.functional.mse_loss(actor(obs[idx], deterministic=True), act[idx])
+        loss = bc_loss(actor(obs[idx], deterministic=True), act[idx], close_weight)
         opt.zero_grad()
         loss.backward()
         opt.step()
@@ -99,7 +111,7 @@ def pick_seeds(start, n, corner_frac):
     return seeds
 
 
-def dagger(model, venv, demos, iters, eps, max_steps, bc_steps, eval_seeds, beta0=0.5, seed_start=5000, lr=1e-3, save_dir=None, corner_frac=None, cube_success=False):  # noqa: E501
+def dagger(model, venv, demos, iters, eps, max_steps, bc_steps, eval_seeds, beta0=0.5, seed_start=5000, lr=1e-3, save_dir=None, corner_frac=None, cube_success=False, close_weight=1.0):  # noqa: E501
     """Roll out the learner, let the whole-body controller label every visited
     state, aggregate, and retrain. Fixes the drift that plain BC suffers from."""
     from pickplace_rl_mobile.wbc_baseline import WholeBodyController
@@ -133,7 +145,7 @@ def dagger(model, venv, demos, iters, eps, max_steps, bc_steps, eval_seeds, beta
             wins += bool(info.get('is_success'))
         for k in keys:
             demos[k] = np.concatenate([demos[k], np.asarray(new[k], dtype=np.float32)])
-        behavior_clone(model, venv, demos, bc_steps, lr=lr)
+        behavior_clone(model, venv, demos, bc_steps, lr=lr, close_weight=close_weight)
         sr, ph, st = evaluate(model, venv, eval_seeds, cube_success=cube_success)
         if save_dir:  # later iterations can drift, so keep every one to pick on held-out seeds
             model.save(os.path.join(save_dir, f'tqc_dagger_{it}'))
@@ -216,6 +228,8 @@ def main():
                    help='share of each round from far-corner cubes (default none)')
     p.add_argument('--finetune-steps', type=int, default=0)
     p.add_argument('--n-envs', type=int, default=8)
+    p.add_argument('--close-weight', type=float, default=1.0,
+                   help='extra weight on the gripper error where the label closes (1 = plain MSE)')
     p.add_argument('--bc-weight', type=float, default=0.0,
                    help='weight of a behaviour-cloning loss added to every actor update during fine-tuning')  # noqa: E501
     p.add_argument('--ft-lr', type=float, default=1e-5,
@@ -262,7 +276,7 @@ def main():
                        args.dagger_max_steps, args.bc_steps // 2, eval_seeds,
                        beta0=args.dagger_beta, seed_start=args.dagger_seed_start,
                        lr=args.dagger_lr, save_dir=args.save_dir,
-                       corner_frac=args.dagger_corner_frac,
+                       corner_frac=args.dagger_corner_frac, close_weight=args.close_weight,
                        cube_success=args.cube_success)
         model.save(os.path.join(args.save_dir, 'tqc_dagger'))
         np.savez_compressed(os.path.join(args.save_dir, 'demos_dagger.npz'), **demos)
