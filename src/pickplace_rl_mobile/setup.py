@@ -30,6 +30,7 @@ setup(
             'worlds/pickplace_world.world',
             'worlds/pickplace_world_reach.world',
             'worlds/pickplace_world_obstacles.world',
+            'worlds/pickplace_world_room.world',
             'worlds/pickplace_world_clutter.world',
             'worlds/pickplace_world_warehouse.world',
         ]),
