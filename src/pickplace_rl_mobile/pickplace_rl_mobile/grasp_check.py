@@ -22,6 +22,16 @@ DROP_TICKS = 3         # for this many control ticks in a row
 FALL_DROP = 0.05       # a cube this far below its start height has left the platform
 
 
+def upright_tilt_deg(xmat):
+    """Tilt of the body's own vertical axis from world up, in degrees.
+
+    A glass uses this, not `tilt_deg`: a cylinder on its side still has a horizontal axis
+    pointing up, which the cube check would treat as flat. 0 is upright, 90 is on its side.
+    """
+    up = abs(float(np.asarray(xmat, dtype=float).reshape(3, 3)[2, 2]))
+    return float(np.degrees(np.arccos(min(1.0, up))))
+
+
 def tilt_deg(xmat):
     """Angle in degrees between the cube's most upright axis and vertical (0 is resting flat).
 

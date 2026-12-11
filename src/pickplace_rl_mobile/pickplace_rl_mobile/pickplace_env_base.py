@@ -16,6 +16,7 @@ _refresh_state, _spawn_object, _respawn_object_randomized, _randomize_gravity,
 _wait_until_ready, close.
 """
 
+import os
 import numpy as np
 import gymnasium as gym
 from gymnasium import spaces
@@ -50,7 +51,8 @@ _UR3_JOINT_HIGH = np.array([2*np.pi,  2*np.pi,  np.pi,     2*np.pi,  2*np.pi,  2
 _PLATFORM_TOP = 0.10
 
 # Arm base_link offset from chassis_link (from URDF chassis_to_arm_base joint)
-_ARM_MOUNT_XYZ = np.array([0.0, 0.0, 0.1])
+# ARM_MOUNT_Z lifts the arm on a taller base (default 0.1 m, the real chassis)
+_ARM_MOUNT_XYZ = np.array([0.0, 0.0, float(os.environ.get('ARM_MOUNT_Z', 0.1))])
 
 # Approach-assist annealing horizon — assist blends from 1.0 → 0 over this many steps.
 # Long enough that the policy can reliably grasp before flying solo.
@@ -1011,6 +1013,8 @@ class PickPlaceEnvBase(gym.Env):
         would reach the bin back-wall (outer face ≈ 0.40m), then extend the arm.
         Runs for up to 300 steps before handing off to RL.
         """
+        if getattr(self, 'skip_pregrasp', False):
+            return
         # Bin back-wall outer face ≈ 0.405m; caster front = chassis_x + 0.24m (caster at 0.18m +
         # radius 0.06m).
         # Keep chassis_x ≤ 0.16m so the caster stays clear of the wall.
@@ -1135,9 +1139,11 @@ class PickPlaceEnvBase(gym.Env):
         else:
             # Randomize object XY ±3cm so the policy generalises, not memorises one spot
             rng = np.random.default_rng(seed)
-            ox = 0.6 + rng.uniform(-0.03, 0.03)
-            oy = 0.0 + rng.uniform(-0.03, 0.03)
-            oz = 0.1325  # on top of platform (platform top=0.10m + cube half=0.0325m)
+            home = getattr(self, 'object_home', (0.6, 0.0))
+            ox = float(home[0]) + rng.uniform(-0.03, 0.03)
+            oy = float(home[1]) + rng.uniform(-0.03, 0.03)
+            # platform top 0.10 m; 0.1325 is that plus the cube half-size
+            oz = float(getattr(self, 'object_center_z', 0.1325))
             self.object_start_pos = np.array([ox, oy, oz], dtype=np.float32)
             self.target_pos = np.array(TARGET_POS, dtype=np.float32)
         if self.cube_success:  # randomised targets would leave the platform

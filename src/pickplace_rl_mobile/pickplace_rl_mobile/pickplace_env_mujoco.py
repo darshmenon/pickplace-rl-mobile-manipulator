@@ -34,9 +34,13 @@ import numpy as np
 import mujoco
 import mujoco.viewer
 
-from pickplace_rl_mobile.grasp_check import tilt_deg
+from pickplace_rl_mobile.grasp_check import tilt_deg, upright_tilt_deg
 from pickplace_rl_mobile.pickplace_env_base import (
     PickPlaceEnvBase, _ARM_MOUNT_XYZ, _BASE_SPAWN_Z, _PLATFORM_TOP,
+)
+from pickplace_rl_mobile.room_task import (
+    GLASS_HALF_H, GLASS_RADIUS, GLASS_Z, KITCHEN_XY, ROOM_FURNITURE, ROOM_WALLS,
+    SPILL_DEG,
 )
 
 _ASSETS_DIR = os.path.join(os.path.dirname(__file__), 'mujoco_assets')
@@ -70,9 +74,45 @@ _WHEEL_RADIUS = 0.08   # mobile_ur3.urdf drive wheels (visual only here)
 _WHEEL_TRACK = 0.41    # wheel separation, as in mobile_ur3.urdf's DiffDrive plugin
 
 
-def _build_scene_spec() -> mujoco.MjSpec:
+def _box_xml(name, pos, half, rgba):
+    p = ' '.join(f'{v:.4f}' for v in pos)
+    s = ' '.join(f'{v:.4f}' for v in half)
+    return f'<geom name="{name}" type="box" pos="{p}" size="{s}" rgba="{rgba}"/>'
+
+
+def _build_scene_spec(room=False, object_kind='cube') -> mujoco.MjSpec:
     """Mobile base + ground + platform + object. The arm/gripper assembly is
-    attached onto this scene's `arm_attach` site by _build_model()."""
+    attached onto this scene's `arm_attach` site by _build_model().
+
+    room adds the Gazebo room (walls, doorway, furniture). object_kind 'glass'
+    is a cylinder on a counter outside the doorway, with the low table at the bin.
+    """
+    if object_kind not in ('cube', 'glass'):
+        raise ValueError(object_kind)
+    plat_xy = '0.6 0.0'
+    obj_pos = '0.6 0.0 0.1325'
+    obj_geom = (
+        f'<geom name="object_geom" type="box" '
+        f'size="{_OBJECT_HALF_SIZE} {_OBJECT_HALF_SIZE} {_OBJECT_HALF_SIZE}" '
+        f'rgba="0.8 0.15 0.15 1" mass="0.15" friction="1.5 0.005 0.0001" '
+        f'solimp="0.95 0.99 0.001" solref="0.004 1"/>'
+    )
+    extra = ''
+    if object_kind == 'glass':
+        plat_xy = f'{KITCHEN_XY[0]:.2f} {KITCHEN_XY[1]:.2f}'
+        obj_pos = f'{KITCHEN_XY[0]:.2f} {KITCHEN_XY[1]:.2f} {GLASS_Z:.4f}'
+        obj_geom = (
+            f'<geom name="object_geom" type="cylinder" size="{GLASS_RADIUS} {GLASS_HALF_H}" '
+            f'rgba="0.65 0.82 0.95 0.55" mass="0.2" friction="1.5 0.005 0.0001" '
+            f'solimp="0.95 0.99 0.001" solref="0.004 1"/>'
+        )
+        extra = _box_xml(
+            'table', (0.6, 0.0, _PLATFORM_TOP / 2), (0.25, 0.25, _PLATFORM_TOP / 2),
+            '0.55 0.35 0.2 1')
+    if room:
+        blocks = [_box_xml(n, p, h, '0.85 0.85 0.8 1') for n, p, h in ROOM_WALLS]
+        blocks += [_box_xml(n, p, h, '0.45 0.32 0.22 1') for n, p, h in ROOM_FURNITURE]
+        extra = (extra + '\n' + '\n'.join(blocks)) if extra else '\n'.join(blocks)
     scene_xml = f'''
 <mujoco model="pickplace_scene">
   <option timestep="0.002" gravity="0 0 -9.81" cone="elliptic" impratio="10"/>
@@ -81,21 +121,19 @@ def _build_scene_spec() -> mujoco.MjSpec:
     <light directional="true" pos="0 0 3" dir="0 0 -1"/>
     <geom name="ground" type="plane" size="3 3 0.1" rgba="0.5 0.5 0.55 1"/>
 
-    <!-- Pickup platform: top surface at _PLATFORM_TOP -->
-    <geom name="platform" type="box" pos="0.6 0.0 {_PLATFORM_TOP / 2:.4f}"
+    <!-- Pickup platform: top surface at _PLATFORM_TOP. Glass moves it to the kitchen counter. -->
+    <geom name="platform" type="box" pos="{plat_xy} {_PLATFORM_TOP / 2:.4f}"
           size="0.25 0.25 {_PLATFORM_TOP / 2:.4f}" rgba="0.6 0.6 0.65 1"/>
+    {extra}
 
     <!-- Target marker (visual only) -->
     <geom name="target_marker" type="cylinder" pos="0.6 0.5 0.001" size="0.08 0.001"
           rgba="0.1 0.9 0.2 0.5" contype="0" conaffinity="0"/>
 
     <!-- Pickup object: free body, position set programmatically at reset -->
-    <body name="pickup_object" pos="0.6 0.0 0.1325">
+    <body name="pickup_object" pos="{obj_pos}">
       <freejoint name="object_free"/>
-      <geom name="object_geom" type="box"
-            size="{_OBJECT_HALF_SIZE} {_OBJECT_HALF_SIZE} {_OBJECT_HALF_SIZE}"
-            rgba="0.8 0.15 0.15 1" mass="0.15" friction="1.5 0.005 0.0001"
-            solimp="0.95 0.99 0.001" solref="0.004 1"/>
+      {obj_geom}
     </body>
 
     <!-- Mobile base: 3 unconstrained world-frame DOFs, no wheel/contact modeling -->
@@ -137,9 +175,48 @@ def _build_scene_spec() -> mujoco.MjSpec:
     return mujoco.MjSpec.from_string(scene_xml)
 
 
-def _build_model() -> mujoco.MjModel:
-    scene = _build_scene_spec()
+# UR3 link meshes, as (link body, mesh file, position, quaternion) in OUR link frames. The
+# meshes come from mobile_ur3.xml, whose link frames differ from ur3.xml's. The poses are the
+# spec-level ones solved at the zero pose (MuJoCo re-centres each mesh itself, so compiled geom
+# poses must not be reused). Checked against that model's compiled geoms to 1e-10 at random
+# joint angles.
+_ARM_VISUALS = (
+    ('shoulder_link', 'shoulder', (0.0, 0.0, 0.0), (1.0, 0.0, 0.0, 0.0)),
+    ('upper_arm_link', 'upperarm', (0.0, 0.1198, 0.0), (1.0, 0.0, 0.0, 0.0)),
+    ('forearm_link', 'forearm', (0.0, 0.0275, 0.0), (1.0, 0.0, 0.0, 0.0)),
+    ('wrist_1_link', 'wrist1', (0.0, 0.02735, 0.0), (1.0, 0.0, 0.0, 0.0)),
+    ('wrist_2_link', 'wrist2', (0.0, 0.0, 0.00235), (1.0, 0.0, 0.0, 0.0)),
+    ('wrist_3_link', 'wrist3', (0.0, -0.0001, 0.00255), (1.0, 0.0, 0.0, 0.0)),
+)
+
+
+def _add_arm_visuals(ur3):
+    """Replace the stand-in capsules with UR3 meshes so the arm looks attached to the base.
+
+    Visual only: no contacts, no mass. Capsules stay for collision but are hidden (group 3)
+    so they do not double-draw over the meshes.
+    """
+    for body in ur3.bodies:
+        for geom in body.geoms:
+            # hide the grey capsules; meshes take over the drawing
+            if geom.group == 0 and geom.type == mujoco.mjtGeom.mjGEOM_CAPSULE:
+                geom.group = 3
+    for geom in ur3.body('base').geoms:
+        geom.group = 3
+    for link, mesh, pos, quat in (('base', 'base', (0.0, 0.0, 0.0), (1.0, 0.0, 0.0, 0.0)),
+                                  *_ARM_VISUALS):
+        ur3.add_mesh(name=f'vis_{mesh}', file=os.path.join(_ASSETS_DIR, 'meshes', f'{mesh}.obj'))
+        geom = ur3.body(link).add_geom(
+            type=mujoco.mjtGeom.mjGEOM_MESH, meshname=f'vis_{mesh}', pos=pos, quat=quat,
+            contype=0, conaffinity=0, density=0, group=0, rgba=[0.62, 0.68, 0.78, 1])
+        geom.name = f'vis_{mesh}_geom'
+
+
+def _build_model(room=False, object_kind='cube', arm_visuals=False) -> mujoco.MjModel:
+    scene = _build_scene_spec(room=room, object_kind=object_kind)
     ur3 = mujoco.MjSpec.from_file(os.path.join(_ASSETS_DIR, 'ur3', 'ur3.xml'))
+    if arm_visuals:
+        _add_arm_visuals(ur3)
     gripper = mujoco.MjSpec.from_file(os.path.join(_ASSETS_DIR, 'robotiq_2f85', '2f85.xml'))
     ur3.attach(gripper, prefix='gripper_', site=ur3.site('attachment_site'))
     scene.attach(ur3, prefix='', site=scene.site('arm_attach'))
@@ -159,11 +236,25 @@ class PickPlaceEnvMuJoCo(PickPlaceEnvBase):
         whole_body=False,
         ee_site='flange',
         cube_success=False,
+        room=False,
+        object_kind='cube',
+        arm_visuals=False,
     ):
         if ee_site not in ('flange', 'pinch'):
             raise ValueError("ee_site must be 'flange' or 'pinch'")
+        if object_kind not in ('cube', 'glass'):
+            raise ValueError("object_kind must be 'cube' or 'glass'")
         self.ee_site = ee_site
-        self.model = _build_model()
+        self.object_kind = object_kind
+        self.room = bool(room)
+        if object_kind == 'glass':
+            # counter is outside the doorway; the base drives there itself
+            self.object_home = (KITCHEN_XY[0], KITCHEN_XY[1])
+            self.object_center_z = GLASS_Z
+            self.skip_pregrasp = True
+            self.max_tilt_deg = SPILL_DEG
+        self.model = _build_model(
+            room=self.room, object_kind=object_kind, arm_visuals=arm_visuals)
         self.data = mujoco.MjData(self.model)
         # Scratch MjData for FK at arbitrary joint angles (assist Jacobian).
         self._fk_data = mujoco.MjData(self.model)
@@ -247,7 +338,10 @@ class PickPlaceEnvMuJoCo(PickPlaceEnvBase):
         self._joint_states_received = True
 
     def _cube_tilt_deg(self):
-        return tilt_deg(self.data.xmat[self._object_body_id])
+        xmat = self.data.xmat[self._object_body_id]
+        if self.object_kind == 'glass':
+            return upright_tilt_deg(xmat)
+        return tilt_deg(xmat)
 
     # ------------------------------------------------------------------
     # End-effector point. The base class uses the UR3 flange (DH FK). With
