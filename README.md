@@ -51,6 +51,7 @@ Everything here is simulation. The learned policies were trained and scored in M
 | **Close weighted DAgger** | One round with extra weight on the close label: 200/200, 200/200 and 196/200 over three training seeds on seeds 9000 to 9199, against 197/200 for the DAgger policy. The gain is the failure type: no descend stall in 600 episodes, against 3 of 200 here. The success counts tie. [docs/failure_benchmark_dag4_s0_9000.md](docs/failure_benchmark_dag4_s0_9000.md) |
 | **Cube judged task** | The clone scores 512/600 over three 200-seed blocks (5000, 6000, 7000) and 178/200 on seeds 9000 to 9199. The default task policies score 0/200 on it, a task mismatch. DAgger rounds on this task made the clone worse, 0.65 against 0.89, with plain and close weighted loss alike. [Cube-judged task](#cube-judged-task) |
 | **Domain randomisation** | The randomised MuJoCo reset overwrote the simulation state until it was fixed (commit "Fix the randomised reset overwriting the simulation state"). With the fix, on seeds 9000 to 9099 the WBC scores 64/100, the DAgger policy 25/100 and the close weighted one 19/100. The policies were never trained with randomisation, so their 0.97 to 1.0 scores above say nothing about wider cube starts or changed physics. [docs/domain_rand_wbc_9000.txt](docs/domain_rand_wbc_9000.txt) |
+| **Room and doorway** | In MuJoCo the WBC picks the cube in a walled room and carries it out through the doorway and back, one seed each. Carrying a glass to the table does not work yet. [Room and Doorway Carry](#room-and-doorway-carry-mujoco) |
 | **Gazebo** | The WBC only. In six one-trial runs the cube ended flat on the platform in 6 of 6. No learned policy has been transferred. [Gazebo](#gazebo) |
 | **TQC in Gazebo** | No result is shown: the one saved evaluation (785k steps) has success 0.0. |
 
@@ -263,6 +264,31 @@ What the runs show: a longer critic warm-up made the collapse worse, and a slowe
 
 ---
 
+## Room and Doorway Carry (MuJoCo)
+
+![Cube carried out through the doorway and back](docs/room_doorway.gif)
+
+`room_task.py` runs three stages in a 5 x 4 m room that matches `worlds/pickplace_world_room.world` (four walls, a 0.8 m doorway, furniture). One seed per stage, whole-body controller, no Nav2: the base follows waypoints using the simulator's exact pose.
+
+| Stage | State |
+|---|---|
+| Pick the cube and place it inside the room | passes |
+| Pick, drive out through the doorway, come back, then place | passes, no wall contact |
+| Fetch a glass from a counter outside the doorway and stand it on the low table | **not yet**, 0 of 10 seeds |
+
+- **Glass.** It is picked up and carried through the doorway and back with tilt under 20 degrees, but it tips when the arm reaches out over the table (peak tilt about 30 degrees). Liquid is not simulated, so a spill means staying tilted past 20 degrees for three control ticks.
+- **Checks.** A stage also fails if the arm or chassis touches a wall.
+- **Arm drawing.** `arm_visuals` shows the UR3 link meshes, including the base link under the shoulder. It is visual only: no contacts, no mass, same physics as before, and off by default.
+- **How the room was made.** The Gazebo room is hand-written SDF copied from `pickplace_world.world`, and the MuJoCo room is built in `room_task.py` from the same wall and furniture sizes. No world-generator tool was used.
+
+```bash
+cd src/pickplace_rl_mobile
+python3 -m pickplace_rl_mobile.room_task                       # run the three stages
+python3 -m pickplace_rl_mobile.room_task --record /tmp/videos  # also save one mp4 per stage
+```
+
+---
+
 ## Gazebo
 
 `wbc_node` (launched with `wbc_pickplace.launch.py`) is meant to pick the cube, carry it and release it at the target; see the pick status below. It places the cube flat on the bin top next to the pick spot.
@@ -272,7 +298,7 @@ What the runs show: a longer critic warm-up made the collapse worse, and a slowe
 - **Arm-only by default.** The stock wheels give no traction on this 63 kg robot (odometry drifts while the base stays put), so the node reaches with the arm alone (`fixed_base`) and the launch moves the cube to x = 0.5, inside arm reach.
 - **`drive:=true` drives up to the cube first, then picks.** Traction and grasping conflict under Featherstone: 0.5 kg wheels grasp but cannot drive, 15 kg wheels drive but the grasp fails, and wheel friction of 300 does not help. So the base is pushed by Gazebo's velocity-control plugin (`mobile_ur3_vel.urdf`) and stops within 2 mm of the pick spot, checked against the real base and cube poses. Details: [docs/gazebo_drive_traction.md](docs/gazebo_drive_traction.md).
 - **Gazebo pick status.** Simulation only. In six one-trial runs (release3 runs, default pads, judged by the true cube pose, cube starting at x = 0.6, target (0.5, 0.14)), the cube ended flat on the platform in 6 of 6 and the controller confirmed the place in 5 of 6; the sixth ended flat but was not confirmed. Horizontal distance from the target was 2.3 to 4.3 cm in the five confirmed runs and 8.2 cm in the unconfirmed one. This is six runs, not a success rate, and the fixed-pad variant has not been re-run. Finger pad friction (mu 2.0) set in the URDFs once never reached the simulator because the converted SDF had an empty friction block; it is now set on the finger links and checked in the converted SDF (`test/test_urdf_friction.py`). Earlier reach runs with the cube moved to x = 0.40 and 0.45 were invalid, because the platform edge is at x = 0.41 and the cube ended on the floor.
-- **Cameras (opt-in).** `ROBOT_CAMERAS=base`, `wrist` or `both` adds RGB cameras to the robot and bridges `/base_cam/image_raw` and `/wrist_cam/image_raw` (`robot_cameras.py`, 320x240 at 10 Hz). The default launch has none, so training renders nothing extra. Checked offline only (tests and a URDF to SDF conversion); the view direction and whether the gripper pads block the wrist camera have not been checked in a running Gazebo.
+- **Cameras (opt-in).** `ROBOT_CAMERAS=base`, `wrist` or `both` adds RGB cameras to the robot and bridges `/base_cam/image_raw` and `/wrist_cam/image_raw` (`robot_cameras.py`, 320x240 at 10 Hz). The default launch has none, so training renders nothing extra. Checked in a headless Gazebo run with `ROBOT_CAMERAS=both`: both topics publish 320x240 rgb8. At the start pose the base camera sees the platform with the cube on it ([docs/cam_base_start.png](docs/cam_base_start.png)); the wrist camera sees a flat grey surface with the two fingertips at the top corners, not the cube ([docs/cam_wrist_start.png](docs/cam_wrist_start.png)). Not yet checked during a pick, so whether the wrist view finds the cube on the descent is open. Run it from the source tree (`PYTHONPATH=src/pickplace_rl_mobile`) or rebuild, because the installed package copy predates `robot_cameras.py`.
 - **Recording.** A scene-only view is in `config/gui_clean.config` (`gz sim -g --gui-config`), and a side camera for verification is bridged as `/verify_cam`.
 
 ---
