@@ -34,12 +34,16 @@ from launch_ros.actions import Node
 def _setup(context):
     delay = float(os.environ.get('SPAWN_DELAY', '5.0')) - 5.0  # see gazebo.launch.py
     drive = LaunchConfiguration('drive').perform(context).lower() == 'true'
+    wait_start = LaunchConfiguration('wait_for_start').perform(context).lower() == 'true'
     # a closer cube sits inside the arm's reach
     cube_x = float(LaunchConfiguration('cube_x').perform(context))
-    spawn_x = -0.8 if drive else 0.0
-    # the stock light wheels grasp reliably but have no traction; heavy wheels
-    # drive but break the grasp
-    vel = drive and LaunchConfiguration('drive_mode').perform(context) == 'vel'
+    spawn_x = -0.8 if (drive or wait_start) else 0.0
+    # Stock DiffDrive URDF uses slick wheels (grasp-friendly, no traction).
+    # Nav2 hand-over and drive:=true need VelocityControl so /cmd_vel moves the base.
+    vel = (
+        wait_start
+        or (drive and LaunchConfiguration('drive_mode').perform(context) == 'vel')
+    )
     os.environ['MOBILE_UR3_URDF'] = 'mobile_ur3_vel.urdf' if vel else 'mobile_ur3.urdf'
     pkg = get_package_share_directory('pickplace_rl_mobile')
     gazebo = IncludeLaunchDescription(
@@ -54,7 +58,6 @@ def _setup(context):
     # rigid pads (FIXED_PAD_ANGLE, see pad_joints.py) meet on air near 0.55 rad, so the
     # "closed on air" limit has to sit below that
     pads = {'grasp_finger_max': 0.45} if os.environ.get('FIXED_PAD_ANGLE', '').strip() else {}
-    wait_start = LaunchConfiguration('wait_for_start').perform(context).lower() == 'true'
     wbc = Node(
         package='pickplace_rl_mobile',
         executable='wbc_node',
