@@ -55,12 +55,13 @@ class CurriculumCallback(BaseCallback):
     what actually lets the policy bootstrap up to the full task.
     """
 
-    def __init__(self, eval_callback, training_venv, eval_venv, starting_stage):
+    def __init__(self, eval_callback, training_venv, eval_venv, starting_stage, revert=True):
         super().__init__()
         self.eval_callback = eval_callback
         self.training_venv = training_venv
         self.eval_venv = eval_venv
         self.current_stage = int(starting_stage)
+        self.revert = bool(revert)
         self._last_eval_calls = 0
 
     def _set_stage(self, stage, mean_reward, reason):
@@ -79,7 +80,7 @@ class CurriculumCallback(BaseCallback):
         self._last_eval_calls = self.eval_callback.n_calls
         mean_reward = self.eval_callback.last_mean_reward
 
-        revert_t = _REVERT_THRESHOLDS.get(self.current_stage)
+        revert_t = _REVERT_THRESHOLDS.get(self.current_stage) if self.revert else None
         if revert_t is not None and mean_reward < revert_t and self.current_stage > 1:
             self._set_stage(self.current_stage - 1, mean_reward, "REVERT")
             return True
@@ -140,6 +141,8 @@ def main():
                    'auto-advances on eval performance like the Gazebo backend)')
     p.add_argument('--eval-freq', type=int, default=20_000,
                    help='env steps between curriculum-eval rollouts')
+    p.add_argument('--no-revert', action='store_true',
+                   help='never drop back a curriculum stage once it has advanced')
     args = p.parse_args()
 
     venv = make_vec_env(_make_env(args.whole_body, not args.no_assist, args.curriculum_stage, args.ee_site),  # noqa: E501
@@ -166,7 +169,8 @@ def main():
         best_model_save_path=os.path.join(args.save_dir, 'best'), verbose=1,
     )
     callbacks.append(eval_callback)
-    callbacks.append(CurriculumCallback(eval_callback, venv, eval_venv, args.curriculum_stage))
+    callbacks.append(CurriculumCallback(eval_callback, venv, eval_venv, args.curriculum_stage,
+                                        revert=not args.no_revert))
 
     model.learn(args.timesteps, callback=CallbackList(callbacks))
 
