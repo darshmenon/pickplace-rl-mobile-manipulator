@@ -24,14 +24,16 @@ from pickplace_rl_mobile.bc_finetune import PickPlaceEnvMuJoCo, _make_env, build
 PHASES = {0: 'approach', 1: 'pre-grasp', 2: 'descend', 3: 'grasp', 4: 'lift', 5: 'place'}
 
 
-def run(clone_path, demos_path, seed_start, n_seeds, max_steps=400, cube_success=False):
+def run(clone_path, demos_path, seed_start, n_seeds, max_steps=400, cube_success=False,
+        domain_rand=False):
     venv = VecNormalize(make_vec_env(_make_env, n_envs=1, vec_env_cls=DummyVecEnv),
                         norm_obs=True, norm_reward=False, clip_obs=10.0)
     clone = build_model(venv, load_demos(demos_path))
     clone.set_parameters(clone_path)
     actor = clone.policy.actor.eval()
     env = PickPlaceEnvMuJoCo(enable_assist=False, whole_body=True,
-                             curriculum_stage=0, ee_site='pinch', cube_success=cube_success)
+                             curriculum_stage=0, ee_site='pinch', cube_success=cube_success,
+                             enable_domain_randomization=domain_rand)
     rows = []
     for s in range(seed_start, seed_start + n_seeds):
         obs, _ = env.reset(seed=s)
@@ -85,14 +87,18 @@ def main():
     p.add_argument('--per-seed', default=None, help='write one CSV row per seed')
     p.add_argument('--cube-success', action='store_true',
                    help='target on the platform, success judged on the resting cube')
+    p.add_argument('--domain-rand', action='store_true',
+                   help='turn the environment domain randomisation on (the policies never saw it)')
     args = p.parse_args()
     rows = run(args.clone, args.stats_demos, args.seed_start, args.seeds,
-               cube_success=args.cube_success)
+               cube_success=args.cube_success, domain_rand=args.domain_rand)
     if args.per_seed:
         write_per_seed(rows, args.per_seed)
     label = args.label or os.path.basename(args.clone)
     if args.cube_success:
         label += ' (cube-judged success, target on the platform)'
+    if args.domain_rand:
+        label += ' (domain randomisation on)'
     text = report(rows, label)
     print(text)
     if args.out:
