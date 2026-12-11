@@ -1,15 +1,17 @@
 """Opt-in RGB-D cameras, matching UR3_ROS2_PICK_AND_PLACE's D435 + RealSense topics.
 
-The default URDF has no camera. ROBOT_CAMERAS=base, wrist or both adds rgbd_camera
-sensors (same D435-style params as that repo) and bridges them to RealSense-style
-names so get_planning_scene_server can turn the cloud into MoveIt CollisionObjects.
+The default URDF has no camera. ROBOT_CAMERAS=base (or mast), wrist or both adds
+rgbd_camera sensors (same D435-style params as that repo) and bridges them to
+RealSense-style names so MoveIt octomap / get_planning_scene_server can use the cloud.
 
 Gazebo's rgbd_camera looks along +x of its link. Point-cloud XYZ is in that NATIVE
 frame (X forward), so gz_frame_id is {name}_depth_frame, not the optical frame —
 same 2026-08-08 fix as intel_rgbd_cam_d435.urdf.xacro in the UR3 project.
 """
 
-MODES = ('base', 'wrist', 'both')
+# base = global mast-style RGB-D on the chassis (MoveIt octomap + GetPlanningScene).
+# wrist = eye-in-hand. both = base + wrist. mast is an alias for base.
+MODES = ('base', 'wrist', 'both', 'mast')
 
 BASE_PREFIX = 'base_cam'
 WRIST_PREFIX = 'wrist_cam'
@@ -57,7 +59,10 @@ _TEMPLATE = """  <link name="{name}_link" />
 # sensor publishes under the wrong gz path (UR3 wrist xacro comment).
 _WRIST_LUMPING = '<gazebo><disableFixedJointLumping>true</disableFixedJointLumping></gazebo>'
 
-_BASE = dict(name='base_cam', parent='chassis_link', xyz='0.22 0 0.32', rpy='0 0.55 0',
+# Global mast on the chassis (~0.7 m, pitched down at the bin) — same role as
+# UR3 camera_head. Topic stays base_cam so MoveIt sensors_3d.yaml and
+# get_planning_scene_mobile.yaml keep working without a second remapping.
+_BASE = dict(name='base_cam', parent='chassis_link', xyz='0.05 0 0.70', rpy='0 0.70 0',
              topic=BASE_PREFIX, fov=_D435_FOV, near=_D435_NEAR, far=_D435_FAR,
              width=_D435_W, height=_D435_H, lumping='')
 # Same tool0 mount as intel_rgbd_cam_d435_wrist.urdf.xacro
@@ -66,8 +71,14 @@ _WRIST = dict(name='wrist_cam', parent='tool0', xyz='0.06 0 0.04', rpy='0 -1.134
               width=_D435_W, height=_D435_H, lumping=_WRIST_LUMPING)
 
 
+def _normalize_mode(mode):
+    """mast is an alias for the global base mast camera (same topics as base)."""
+    return 'base' if mode == 'mast' else mode
+
+
 def _prefixes(mode):
     _check(mode)
+    mode = _normalize_mode(mode)
     return {'base': [BASE_PREFIX], 'wrist': [WRIST_PREFIX],
             'both': [BASE_PREFIX, WRIST_PREFIX]}[mode]
 
@@ -121,6 +132,7 @@ def _check(mode):
 def add_cameras(urdf, mode):
     """The URDF text with the RGB-D cameras of `mode` added just before the closing robot tag."""
     _check(mode)
+    mode = _normalize_mode(mode)
     specs = {'base': [_BASE], 'wrist': [_WRIST], 'both': [_BASE, _WRIST]}[mode]
     for spec in specs:
         if f'<link name="{spec["parent"]}"' not in urdf:

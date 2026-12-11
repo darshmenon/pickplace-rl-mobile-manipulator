@@ -16,7 +16,7 @@ def _urdf():
         return f.read()
 
 
-@pytest.mark.parametrize('mode,n', [('base', 1), ('wrist', 1), ('both', 2)])
+@pytest.mark.parametrize('mode,n', [('base', 1), ('mast', 1), ('wrist', 1), ('both', 2)])
 def test_rgbd_cameras_added_and_wellformed(mode, n):
     xml = add_cameras(_urdf(), mode)
     root = ET.fromstring(xml)
@@ -41,6 +41,16 @@ def test_rgbd_cameras_added_and_wellformed(mode, n):
     if mode in ('wrist', 'both'):
         assert 'disableFixedJointLumping' in xml
         assert 'wrist_cam_depth_frame' in links
+    if mode in ('base', 'mast', 'both'):
+        # global mast-style mount (~0.7 m on chassis) for MoveIt
+        joint = next(j for j in root.findall('joint') if j.get('name') == 'base_cam_joint')
+        xyz = joint.find('origin').get('xyz').split()
+        assert float(xyz[2]) >= 0.6
+
+
+def test_mast_alias_matches_base_topics():
+    assert points_topics('mast') == points_topics('base')
+    assert camera_topics('mast') == camera_topics('base')
 
 
 def test_bridge_args_and_realsense_remaps():
@@ -70,6 +80,17 @@ def test_mobile_planning_scene_yaml_matches_ur3_topic_layout():
     assert params['point_cloud_topic'] == '/base_cam/depth/color/points'
     assert params['rgb_image_topic'] == '/base_cam/color/image_raw'
     assert params['target_frame'] == 'dummy_root'
+
+
+def test_moveit_octomap_uses_base_cam_cloud():
+    import yaml
+    path = os.path.join(os.path.dirname(__file__), '..', '..', 'moveit_config',
+                        'config', 'sensors_3d.yaml')
+    with open(path) as f:
+        data = yaml.safe_load(f)
+    assert data['sensors'] == ['default_sensor']
+    assert data['default_sensor']['point_cloud_topic'] == '/base_cam/depth/color/points'
+    assert data['default_sensor']['sensor_plugin'].endswith('PointCloudOctomapUpdater')
 
 
 def test_bad_mode_and_double_add():

@@ -3,19 +3,19 @@
 # Requires: ROBOT_CAMERAS=base (or both) and ROBOT_CAMERAS_POINTS=1
 get_planning_scene_server:
   ros__parameters:
-    # RealSense-style names, same layout as UR3_ROS2_PICK_AND_PLACE
-    # (camera_head/depth/color/points + camera_head/color/image_raw)
+    # Global base mast camera (ROBOT_CAMERAS=base|mast). Same RealSense topic
+    # layout as UR3 camera_head; MoveIt sensors_3d.yaml uses the same cloud.
     point_cloud_topic: "/base_cam/depth/color/points"
     rgb_image_topic: "/base_cam/color/image_raw"
     target_frame: "dummy_root"
 
     enable_cropping: true
-    crop_min_x: 0.20
-    crop_max_x: 1.00
-    crop_min_y: -0.40
-    crop_max_y: 0.40
+    crop_min_x: 0.15
+    crop_max_x: 1.20
+    crop_min_y: -0.50
+    crop_max_y: 0.50
     crop_min_z: 0.00
-    crop_max_z: 0.50
+    crop_max_z: 0.80
 
     max_iterations: 100
     distance_threshold: 0.01

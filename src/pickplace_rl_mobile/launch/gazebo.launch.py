@@ -3,11 +3,17 @@
 import os
 import re
 from launch import LaunchDescription
-from launch.actions import AppendEnvironmentVariable, IncludeLaunchDescription, TimerAction, OpaqueFunction  # noqa: E501
+from launch.actions import (  # noqa: E501
+    AppendEnvironmentVariable,
+    DeclareLaunchArgument,
+    IncludeLaunchDescription,
+    OpaqueFunction,
+    SetEnvironmentVariable,
+    TimerAction,
+)
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
-from launch.actions import DeclareLaunchArgument
 from ament_index_python.packages import get_package_share_directory
 
 
@@ -246,9 +252,11 @@ def generate_launch_description():
             '/verify_cam@sensor_msgs/msg/Image[gz.msgs.Image',
             # lidar, for SLAM and Nav2 (needs the sensors system)
             '/scan@sensor_msgs/msg/LaserScan[gz.msgs.LaserScan',
-            # TF
+            # Dynamic TF only (OdometryPublisher odom→dummy_root). Do not bridge
+            # /tf_static: Gazebo publishes VOLATILE durability and breaks
+            # TRANSIENT_LOCAL subscribers (tf2, Nav2, MoveIt). robot_state_publisher
+            # already owns URDF static frames with the correct QoS.
             '/tf@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V',
-            '/tf_static@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V',
             *camera_topics,
             # World dynamic poses — all models including pickup_object
             '/world/pickplace_world/dynamic_pose/info@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V',
@@ -257,11 +265,19 @@ def generate_launch_description():
         output='screen'
     )
 
+    # Avoid FastDDS SHM port lock storms when many nodes share one domain.
+    fastdds_xml = os.path.join(pkg_dir, 'config', 'fastdds_no_shm.xml')
+    env_actions = []
+    if not os.environ.get('FASTRTPS_DEFAULT_PROFILES_FILE') and os.path.isfile(fastdds_xml):
+        env_actions.append(
+            SetEnvironmentVariable('FASTRTPS_DEFAULT_PROFILES_FILE', fastdds_xml))
+
     return LaunchDescription([
         headless_arg,
         DeclareLaunchArgument('spawn_x', default_value='0.0'),
         DeclareLaunchArgument('physics', default_value='gz-physics-bullet-featherstone-plugin'),
         world_arg,
+        *env_actions,
         set_gz_resource_path,
         set_gz_control_plugin_path,
         set_gz_control_library_path,
