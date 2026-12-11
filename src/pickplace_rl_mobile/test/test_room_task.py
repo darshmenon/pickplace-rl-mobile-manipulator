@@ -79,3 +79,15 @@ def test_room_glass_scene_puts_the_glass_on_the_counter():
         assert env.base_pose[0] == pytest.approx(0.0, abs=0.05)  # did not dock at the bin
     finally:
         env.close()
+
+
+def test_arm_lifts_clear_of_the_cube_after_the_place():
+    from pickplace_rl_mobile.room_task import CarryRoute, PLACE_XY, _stage_env, run_carry
+    env, ctrl = _stage_env(True, 'cube')
+    try:
+        rec = run_carry(env, ctrl, CarryRoute([PLACE_XY]), max_steps=1200, seed=0)
+        assert rec['placed']
+        gap = np.linalg.norm(env.data.site_xpos[ctrl.pinch_id] - env.real_object_pos)
+        assert gap > 0.08  # gripper open and lifted off the cube
+    finally:
+        env.close()

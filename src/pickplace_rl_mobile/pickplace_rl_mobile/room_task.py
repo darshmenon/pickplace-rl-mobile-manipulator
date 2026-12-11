@@ -358,6 +358,15 @@ def run_glass(env, ctrl, seed=0, log=lambda line: None):
     return result('done')
 
 
+def _retract_arm(env, ctrl):
+    """After the place, open the gripper and lift it clear with the base still."""
+    for _ in range(8):
+        env._drive_gripper(0.0)
+        env._advance_physics(0.2)
+    pinch = env.data.site_xpos[ctrl.pinch_id].copy()
+    move_object(env, ctrl, pinch + (0.0, 0.0, 0.12), -1.0, track_object=False, tol=0.02)
+
+
 def run_carry(env, ctrl, route, watch=None, max_steps=2000, seed=0):
     """One whole-body episode. `watch` counts a spill while the object is off the surface."""
     env.reset(seed=seed)
@@ -389,6 +398,8 @@ def run_carry(env, ctrl, route, watch=None, max_steps=2000, seed=0):
         if term or trunc:
             break
     placed = bool(info.get('is_success')) and not spilled and not dropped
+    if placed:
+        _retract_arm(env, ctrl)
     return dict(
         placed=placed, spilled=spilled, dropped=dropped, steps=steps,
         went_out=route.went_out, came_back=route.came_back, door_y=round(route.door_y, 3),

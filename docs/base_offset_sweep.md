@@ -2,6 +2,8 @@
 
 Policy: whole-body controller, 10 seeds per row.
 
+**Read the forward rows with care.** A forward offset starts the chassis inside the cube platform (see the end of this file), so those rows do not measure how far off the base can stop. Sideways and yaw rows are not affected.
+
 | Axis | Offset | Success |
 |---|---|---|
 | nominal | +0.00 | 1.00 |
@@ -29,3 +31,19 @@ Policy: whole-body controller, 10 seeds per row.
 | yaw (deg) | -10.00 | 0.30 |
 | yaw (deg) | +20.00 | 0.60 |
 | yaw (deg) | -20.00 | 0.20 |
+
+## Why forward offsets fail and backward ones do not
+
+The base starts with its front edge 0.5 cm from the cube platform (chassis front at x = 0.345 m, platform edge at 0.35 m). A forward offset is applied by moving the base directly, so it starts inside the platform. Measured at the start of seed 5000:
+
+| Forward offset (m) | Chassis inside the platform |
+|---|---|
+| +0.00 | 0.0 cm |
+| +0.01 | 0.5 cm |
+| +0.02 | 1.5 cm |
+| +0.03 | 2.5 cm |
+| +0.05 | 4.5 cm |
+| +0.10 | 9.5 cm |
+| -0.10 | none |
+
+So the forward rows measure recovery from a start that overlaps the platform, not how far off the base can stop. The cliff between +2 cm and +3 cm (27/30 then 2/30, seeds 5000-5029, see [base_offset_fine_fwd_seeds5000-5029.md](base_offset_fine_fwd_seeds5000-5029.md)) is where the overlap gets too deep to push out. Backward offsets have clearance and stay at 100%. A fair forward test needs the platform moved back by the same amount.
