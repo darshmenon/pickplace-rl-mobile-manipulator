@@ -337,9 +337,24 @@ class PickPlaceEnvMuJoCo(PickPlaceEnvBase):
         self.model.body_mass[self._object_body_id] = mass
         self.model.body_inertia[self._object_body_id] = (
             self._nominal_inertia * mass / self._nominal_mass)
-        mujoco.mj_setConst(self.model, self.data)
+        self._set_const_keep_state()
         self._spawn_object(x, y, z)
         return z
+
+    def _set_const_keep_state(self):
+        """mj_setConst after the mass change, without losing the simulation state.
+
+        mj_setConst uses the data as scratch space and leaves qpos at the model's reference pose,
+        which put the robot and cube back at the reference pose on every randomised reset.
+        """
+        d = self.data
+        saved = [np.array(a, copy=True) for a in (d.qpos, d.qvel, d.ctrl, d.act, d.qacc_warmstart)]
+        t = d.time
+        mujoco.mj_setConst(self.model, d)
+        for dst, src in zip((d.qpos, d.qvel, d.ctrl, d.act, d.qacc_warmstart), saved):
+            dst[:] = src
+        d.time = t
+        mujoco.mj_forward(self.model, d)
 
     def _randomize_gravity(self):
         noise = self.randomizer.get_episode_params().get('gravity_noise', 0.0)
