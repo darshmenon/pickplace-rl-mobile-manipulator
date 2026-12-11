@@ -21,13 +21,13 @@
 |---|---|
 | Controller | whole-body controller (WBC), TQC policy cloned from the WBC, the same policy after DAgger rounds |
 | Simulator | MuJoCo (cloning, DAgger, scoring), Gazebo Harmonic (the WBC) |
-| Task rule | default (gripper position after a lift) or `--cube-success` (the resting cube is judged, target on the platform) |
+| Task rule | default: resting cube on the platform (`--cube-success`); legacy soft metric: `--soft-success` (gripper after a lift) |
 | Base in Gazebo | arm only, or `drive:=true` to drive up to the cube first |
-| Cameras in Gazebo | none by default, or `ROBOT_CAMERAS=base`, `wrist` or `both` |
+| Cameras in Gazebo | none by default, or `ROBOT_CAMERAS=base`, `wrist` or `both` (RGB-D; set `ROBOT_CAMERAS_POINTS=1` for clouds) |
 
 ```bash
 ros2 launch pickplace_rl_mobile wbc_pickplace.launch.py drive:=true        # Gazebo, classical controller
-python3 -m pickplace_rl_mobile.failure_benchmark --clone <policy.zip> --seeds 200   # MuJoCo, score a policy (from src/pickplace_rl_mobile)
+python3 -m pickplace_rl_mobile.failure_benchmark --clone <policy.zip> --seeds 200   # MuJoCo, cube-judged score (from src/pickplace_rl_mobile)
 ```
 
 Install steps are in [Quick start](#quick-start).
@@ -37,7 +37,7 @@ Install steps are in [Quick start](#quick-start).
   <img src="./images/gazebo_pickplace.gif" width="49%" alt="Recorded Gazebo run of the whole-body controller attempting the pick and place">
 </p>
 <p align="center"><b>MuJoCo</b> &nbsp;·&nbsp; <b>Gazebo</b></p>
-<p align="center"><sub>Left: whole-body controller in MuJoCo (20/20 on seeds 100 to 119, success judged on gripper position after a lift, not on where the cube ends up). Right: a recorded Gazebo run of the same controller. Real-pose pick success in Gazebo is not yet demonstrated, see <a href="#gazebo">Gazebo</a>.</sub></p>
+<p align="center"><sub>Left: whole-body controller in MuJoCo (cube-judged place on the platform). Right: a recorded Gazebo run of the same controller. Real-pose pick success in Gazebo is not yet demonstrated as a multi-seed rate, see <a href="#gazebo">Gazebo</a>.</sub></p>
 
 Everything here is simulation. The learned policies were trained and scored in MuJoCo only, and nothing has run on real hardware. Every number below names its seeds and its file, and the failures stay in the write-up.
 
@@ -47,11 +47,11 @@ Everything here is simulation. The learned policies were trained and scored in M
 
 | Group | Sections |
 |---|---|
-| **Start here** | [What works](#what-works) · [How it fits together](#how-it-fits-together) · [Overview](#overview) · [Quick start](#quick-start) |
-| **MuJoCo results** | [WBC and imitation](#whole-body-controller-and-imitation) · [DAgger](#dagger-on-the-clone) · [Residual RL](#residual-rl-on-the-cloned-policy) · [Room and doorway](#room-and-doorway-carry-mujoco) |
-| **Gazebo** | [Gazebo](#gazebo) · [RL system](#rl-system) · [Architecture](#architecture) |
-| **Running it** | [Launch guide](#launch-guide) · [Training](#training) · [Troubleshooting](#troubleshooting-check-your-arm) |
-| **Reference** | [Concepts](#concepts) · [Maintainer](#maintainer) |
+| **Start here** | [What works](#what-works) · [How it fits together](#how-it-fits-together) · [Quick start](#quick-start) |
+| **MuJoCo results** | [WBC and imitation](#whole-body-controller-and-imitation) · [DAgger (soft)](#dagger-on-the-clone) · [Residual RL](#residual-rl-on-the-cloned-policy) · [Room and doorway](#room-and-doorway-carry-mujoco) |
+| **Gazebo** | [Gazebo](#gazebo) (WBC, cameras, cloud → collision) · [Nav2 and MoveIt (WIP)](#nav2-and-moveit-in-gazebo-wip) |
+| **How to run** | [Launch guide](#launch-guide) · [Checkpoints and monitoring](#checkpoints-and-monitoring) · [Troubleshooting](#troubleshooting-check-your-arm) |
+| **Reference** | [RL system](#rl-system) · [Architecture](#architecture) · [Concepts](#concepts) · [Maintainer](#maintainer) |
 
 ---
 
@@ -59,9 +59,9 @@ Everything here is simulation. The learned policies were trained and scored in M
 
 | Part | State |
 |---|---|
-| **Imitation and DAgger** | A policy cloned from the WBC scores 363/400 on seeds 8000 to 8399, and 388/400 after DAgger (paired split 36 to 11, McNemar p 0.0003). [DAgger section](#dagger-on-the-clone) |
-| **Close weighted DAgger** | One round with extra weight on the close label: 200/200, 200/200 and 196/200 over three training seeds on seeds 9000 to 9199, against 197/200 for the DAgger policy. The gain is the failure type: no descend stall in 600 episodes, against 3 of 200 here. The success counts tie. [docs/failure_benchmark_dag4_s0_9000.md](docs/failure_benchmark_dag4_s0_9000.md) |
-| **Cube judged task** | The clone scores 512/600 over three 200-seed blocks (5000, 6000, 7000) and 178/200 on seeds 9000 to 9199. A longer BC fit then DAgger scores 188/200 on the same 9000 block (paired 21 to 11, McNemar p 0.11, not significant at 0.05). Earlier DAgger rounds on this task made the clone worse. [Cube-judged task](#cube-judged-task) |
+| **Cube judged task (default)** | The clone scores 512/600 over three 200-seed blocks (5000, 6000, 7000) and 178/200 on seeds 9000 to 9199. A longer BC fit then DAgger scores 188/200 on the same 9000 block (paired 21 to 11, McNemar p 0.11, not significant at 0.05). Earlier DAgger rounds on this task made the clone worse. [Cube-judged task](#cube-judged-task) |
+| **Imitation and DAgger (soft metric)** | Soft success only: clone 363/400 on seeds 8000 to 8399, 388/400 after DAgger (paired 36 to 11, McNemar p 0.0003). Not cube placement. [DAgger section](#dagger-on-the-clone) |
+| **Close weighted DAgger (soft metric)** | Soft success: one round with extra close weight: 200/200, 200/200 and 196/200 over three training seeds on seeds 9000 to 9199, against 197/200 for the DAgger policy. Failure-type gain, success counts tie. [docs/failure_benchmark_dag4_s0_9000.md](docs/failure_benchmark_dag4_s0_9000.md) |
 | **Domain randomisation** | The randomised MuJoCo reset overwrote the simulation state until it was fixed (commit "Fix the randomised reset overwriting the simulation state"). With the fix, on seeds 9000 to 9099 the WBC scores 64/100, the DAgger policy 25/100 and the close weighted one 19/100. The policies were never trained with randomisation, so their 0.97 to 1.0 scores above say nothing about wider cube starts or changed physics. [docs/domain_rand_wbc_9000.txt](docs/domain_rand_wbc_9000.txt) |
 | **Room and doorway** | In MuJoCo the WBC picks the cube in a walled room and carries it out through the doorway and back, one seed each. Carrying a glass to the table does not work yet. [Room and Doorway Carry](#room-and-doorway-carry-mujoco) |
 | **Gazebo** | The WBC only. In six one-trial runs the cube ended flat on the platform in 6 of 6. No learned policy has been transferred. [Gazebo](#gazebo) |
@@ -70,6 +70,8 @@ Everything here is simulation. The learned policies were trained and scored in M
 ---
 
 ## How It Fits Together
+
+A differential-drive base with a 6-DOF UR3 and a Robotiq 2F-85. The classical WBC is the baseline and the demonstrator. MuJoCo holds the TQC clones (behaviour cloning, DAgger, residual RL) and their scores in [What Works](#what-works). Gazebo has the WBC path so far. A Gazebo `train_rl.py` TQC run exists (`rl_models/evaluations.npz`, 785k steps) but scores success 0.0, so no Gazebo-trained policy is shown.
 
 ```mermaid
 flowchart LR
@@ -82,30 +84,27 @@ flowchart LR
     GZ --> CAM["Optional base and wrist cameras"]
 ```
 
----
+**Task stages:** pre-grasp (scripted) → approach → grasp → lift to 25 cm → transport → place and release.
 
-## Overview
-
-A differential-drive base with a 6-DOF UR3 and a Robotiq 2F-85. The classical WBC is the baseline and the demonstrator. MuJoCo holds the TQC clones (behaviour cloning, DAgger, residual RL) and their scores in [What Works](#what-works). Gazebo has the WBC path so far. A Gazebo `train_rl.py` TQC run exists (`rl_models/evaluations.npz`, 785k steps) but scores success 0.0, so no Gazebo-trained policy is shown.
-
-### Highlights
+<details>
+<summary>Design notes (learning, verification, engineering)</summary>
 
 **Learning**
 - **No motion planning in the RL loop** — one TQC policy controls 6 arm joints, gripper and base together
 - **Phase-based curriculum** — 5 phases, milestone bonuses (+100 to +1000), retreat penalised 3–4× harsher than approach
-- **Residual RL on a frozen clone, honestly reported** — a capped, penalised residual on the WBC-cloned actor, resumable and scored on 50 held-out seeds. A gain over the clone (0.92) is not established, and the README table shows why
+- **Residual RL on a frozen clone, honestly reported** — a capped, penalised residual on the WBC-cloned actor, resumable and scored on 50 held-out seeds. A gain over the clone (0.92) is not established
 
 **Verification**
-- **Ground-truth checks** — Gazebo picks are judged by the real cube pose, not the controller's estimate, which exposed "place complete" logs that never moved the cube
-- **Grasp verification** — the object's lift is checked against the real Gazebo pose for up to 80 steps before success is confirmed
-- **Real Gazebo poses** — the `ros_gz` dynamic_pose bridge gives ground-truth object position, no fake randomisation
+- **Ground-truth checks** — Gazebo picks are judged by the real cube pose, not the controller's estimate
+- **Grasp verification** — object lift checked against the real Gazebo pose for up to 80 steps
+- **Real Gazebo poses** — `ros_gz` dynamic_pose bridge, no fake randomisation
 
 **Engineering**
-- **Analytical FK** — UR3 DH parameters give the EE world position with zero TF latency
-- **VecNormalize** — online normalisation of all 46 observation dims and the reward, critical for mixed-scale inputs
-- **Caster-aware pregrasp** — the front caster (r = 6 cm, x = +30 cm from chassis) stays clear of the bin wall as the arm reaches over it
+- **Analytical FK** — UR3 DH parameters, zero TF latency
+- **VecNormalize** — online normalisation of all 46 observation dims and the reward
+- **Caster-aware pregrasp** — front caster stays clear of the bin wall as the arm reaches over it
 
-**Task stages:** pre-grasp (scripted) → approach → grasp → lift to 25 cm → transport (base drives to the drop zone) → place and release.
+</details>
 
 ---
 
@@ -120,15 +119,22 @@ colcon build --packages-select pickplace_rl_mobile --symlink-install
 source install/setup.bash          # repeat the two source lines in every new terminal
 ```
 
-Run the best saved policy in Gazebo:
+Run the classical whole-body controller (the path that actually works):
 
 ```bash
-ros2 launch pickplace_rl_mobile full_system.launch.py \
-  use_rl:=true use_perception:=false \
-  model_path:=./rl_models/best_model/best_model.zip
+ros2 launch pickplace_rl_mobile wbc_pickplace.launch.py drive:=true   # Gazebo
+cd src/pickplace_rl_mobile
+python3 -m pickplace_rl_mobile.wbc_baseline --episodes 5             # MuJoCo, cube-judged
 ```
 
-`use_perception:=false` uses the world-file fallback pose `[0.6, 0.0, 0.1325]`, matching the red box in `pickplace_world.world`. To train or resume, see [Launch guide](#launch-guide).
+Score local MuJoCo clones with the modular harness (skips missing zips):
+
+```bash
+cd src/pickplace_rl_mobile
+python3 -m pickplace_rl_mobile.compare_methods --suite cube-smoke --seeds 5
+```
+
+Gazebo from-scratch TQC is not a working result (`rl_models/evaluations.npz` success 0.0). Do not point `full_system.launch.py` at `rl_models/best_model/best_model.zip` expecting a pick. MuJoCo clones need local demos and weights; score them with `failure_benchmark` or `compare_methods`. See [Launch guide](#launch-guide).
 
 ---
 
@@ -139,31 +145,19 @@ A classical WBC drives the arm and base together in MuJoCo, and acts as both bas
 | Component | File | Role |
 |-----------|------|------|
 | WBC baseline | `wbc_baseline.py` | Damped least-squares over 6 arm joints + base speed and yaw rate (8 velocity variables; the policy's 9-D action adds the gripper), top-down grasp, pinch end-effector |
-| Comparison | `compare_wbc_policy.py` | Same seeds and metrics for WBC and trained policies |
+| Comparison | `compare_wbc_policy.py` / `compare_methods.py` | Same seeds and metrics for WBC and trained policies |
 | Demo collection | `collect_demos.py` | Parallel WBC rollouts with action noise, successful episodes only |
 | BC and DAgger | `bc_finetune.py` | Clone the WBC into a TQC actor, DAgger relabelling, optional TQC fine-tune |
 
 ```bash
 python3 -m pickplace_rl_mobile.compare_wbc_policy --episodes 8
 python3 -m pickplace_rl_mobile.collect_demos --episodes 160 --workers 16
-python3 -m pickplace_rl_mobile.bc_finetune --demos demos/wbc_pinch.npz --bc-steps 16000
+python3 -m pickplace_rl_mobile.bc_finetune --demos demos/wbc_cube_v1.npz --bc-steps 16000
 ```
 
-> **What "success" means in the MuJoCo tables.** An episode counts when, after the cube has been lifted at least 3 cm, the gripper opens with the grasp point within 8 cm of the target. The cube's position is not checked at that point, and the target (0.6, 0.5) lies 25 cm past the platform edge with nothing under it. These counts are therefore not evidence that the cube was placed.
-> A stricter task, where success is judged on the cube, is described under [Cube-judged task](#cube-judged-task).
+### Cube-judged task (default)
 
-**Results** (MuJoCo, seeds 100–119, episodes run back to back, 400-step limit):
-
-| Controller | Success | Mean steps |
-|------------|---------|------------|
-| Whole-body controller | 20/20 | 117 |
-| Policy cloned from the WBC (BC only) | 19/20 | 133 |
-
-Demos come from 192 noisy episodes (145 succeed, 23k transitions). The MuJoCo env resets to its initial state every episode, which the demos and evaluation depend on.
-
-### Cube-judged task
-
-`--cube-success` moves the target onto the platform, to (0.6, 0.18, 0.15). After the gripper opens within 8 cm of it, the episode waits up to 15 steps for the cube to rest (under 2 mm of movement in a step). It counts only if the gripper is still open, the cube is within 1 cm of its start height (still on the platform), lies within 10 cm of the target horizontally and has moved at least 10 cm from its start. The default task is unchanged. Policies and demos from the default task were made for the other target, so this task has its own.
+**Default success rule.** Target on the platform at (0.6, 0.18, 0.15). After the gripper opens within 8 cm of it, wait up to 15 steps for the cube to rest (under 2 mm of movement in a step). Count only if the gripper is still open, the cube is within 1 cm of its start height (still on the platform), within 10 cm of the target horizontally, and has moved at least 10 cm from its start. Soft-metric demos and policies (`--soft-success`) use an off-platform target and do not check the cube; pass `--soft-success` only when reproducing those tables.
 
 | Policy (MuJoCo) | Seeds | Success |
 |---|---|---|
@@ -179,10 +173,21 @@ The controller left the cube 0.3 to 3.3 cm from the target. For the clone, 132 o
 
 ```bash
 cd src/pickplace_rl_mobile
-python3 -m pickplace_rl_mobile.collect_demos --cube-success --episodes 192 --workers 4 --out demos/wbc_cube_v1.npz
-python3 -m pickplace_rl_mobile.bc_finetune --cube-success --demos demos/wbc_cube_v1.npz --bc-steps 16000 --n-envs 1 --eval-seeds 20 --save-dir rl_models/mujoco_cube_v1
-python3 -m pickplace_rl_mobile.failure_benchmark --cube-success --clone rl_models/mujoco_cube_v1/tqc_bc.zip --stats-demos demos/wbc_cube_v1.npz --seed-start 5000 --seeds 200
+python3 -m pickplace_rl_mobile.collect_demos --episodes 192 --workers 4 --out demos/wbc_cube_v1.npz
+python3 -m pickplace_rl_mobile.bc_finetune --demos demos/wbc_cube_v1.npz --bc-steps 16000 --n-envs 1 --eval-seeds 20 --save-dir rl_models/mujoco_cube_v1
+python3 -m pickplace_rl_mobile.failure_benchmark --clone rl_models/mujoco_cube_v1/tqc_bc.zip --stats-demos demos/wbc_cube_v1.npz --seed-start 5000 --seeds 200
 ```
+
+### Soft-metric smoke (legacy)
+
+MuJoCo soft success only (seeds 100–119, 400-step limit). Not cube placement.
+
+| Controller | Success | Mean steps |
+|------------|---------|------------|
+| Whole-body controller | 20/20 | 117 |
+| Policy cloned from the WBC (BC only) | 19/20 | 133 |
+
+Demos for the soft path came from 192 noisy episodes (145 succeed, 23k transitions). The MuJoCo env resets to its initial state every episode.
 
 ### Mobile pick task (level 1, not reached)
 
@@ -213,6 +218,8 @@ The environment's success flag disagrees with the true-pose judge in about one r
 
 ## DAgger on the Clone
 
+These tables use the **legacy soft metric** (`--soft-success`): gripper near the off-platform target after a lift, not cube placement. Reproduce with `--soft-success` on `failure_benchmark` and matching soft-metric demos.
+
 One DAgger pass on the clone (3 rounds, 32 rollouts each on fresh seeds, WBC relabelling, BC learning rate 2e-4, `bc_finetune.py --dagger-seed-start --dagger-lr`) removes the lift failures. The clone's failures were almost all at the lift phase (13 of 16 and 14 of 15); the DAgger policy has none, but fails more often at descend.
 
 | Held-out seeds | Clone | DAgger round 2 | Lift failures |
@@ -242,8 +249,8 @@ Not used to pick round 2. MuJoCo only, simulation only, no hardware, and the pol
 
 ```bash
 cd src/pickplace_rl_mobile
-python3 -m pickplace_rl_mobile.failure_benchmark --clone rl_models/mujoco_ft_v3/tqc_bc.zip --seed-start 7000 --seeds 200
-python3 -m pickplace_rl_mobile.failure_benchmark --clone rl_models/mujoco_dag2/tqc_dagger_2.zip --seed-start 7000 --seeds 200
+python3 -m pickplace_rl_mobile.failure_benchmark --soft-success --clone rl_models/mujoco_ft_v3/tqc_bc.zip --seed-start 7000 --seeds 200
+python3 -m pickplace_rl_mobile.failure_benchmark --soft-success --clone rl_models/mujoco_dag2/tqc_dagger_2.zip --seed-start 7000 --seeds 200
 ```
 
 | | Clone (`mujoco_ft_v3/tqc_bc.zip`) | DAgger round 2 (`mujoco_dag2/tqc_dagger_2.zip`) |
@@ -320,8 +327,167 @@ python3 -m pickplace_rl_mobile.room_task --record /tmp/videos  # also save one m
 - **Arm-only by default.** The stock wheels give no traction on this 63 kg robot (odometry drifts while the base stays put), so the node reaches with the arm alone (`fixed_base`) and the launch moves the cube to x = 0.5, inside arm reach.
 - **`drive:=true` drives up to the cube first, then picks.** Traction and grasping conflict under Featherstone: 0.5 kg wheels grasp but cannot drive, 15 kg wheels drive but the grasp fails, and wheel friction of 300 does not help. So the base is pushed by Gazebo's velocity-control plugin (`mobile_ur3_vel.urdf`) and stops within 2 mm of the pick spot, checked against the real base and cube poses. Details: [docs/gazebo_drive_traction.md](docs/gazebo_drive_traction.md).
 - **Gazebo pick status.** Simulation only. In six one-trial runs (release3 runs, default pads, judged by the true cube pose, cube starting at x = 0.6, target (0.5, 0.14)), the cube ended flat on the platform in 6 of 6 and the controller confirmed the place in 5 of 6; the sixth ended flat but was not confirmed. Horizontal distance from the target was 2.3 to 4.3 cm in the five confirmed runs and 8.2 cm in the unconfirmed one. This is six runs, not a success rate, and the fixed-pad variant has not been re-run. Finger pad friction (mu 2.0) set in the URDFs once never reached the simulator because the converted SDF had an empty friction block; it is now set on the finger links and checked in the converted SDF (`test/test_urdf_friction.py`). Earlier reach runs with the cube moved to x = 0.40 and 0.45 were invalid, because the platform edge is at x = 0.41 and the cube ended on the floor.
-- **Cameras (opt-in).** `ROBOT_CAMERAS=base`, `wrist` or `both` adds RGB cameras to the robot and bridges `/base_cam/image_raw` and `/wrist_cam/image_raw` (`robot_cameras.py`, 320x240 at 10 Hz). The default launch has none, so training renders nothing extra. Checked in a headless Gazebo run with `ROBOT_CAMERAS=both`: both topics publish 320x240 rgb8. At the start pose the base camera sees the platform with the cube on it ([docs/cam_base_start.png](docs/cam_base_start.png)); the wrist camera sees a flat grey surface with the two fingertips at the top corners, not the cube ([docs/cam_wrist_start.png](docs/cam_wrist_start.png)). Not yet checked during a pick, so whether the wrist view finds the cube on the descent is open. Run it from the source tree (`PYTHONPATH=src/pickplace_rl_mobile`) or rebuild, because the installed package copy predates `robot_cameras.py`.
+- **Cameras (opt-in RGB-D, copied from UR3_ROS2_PICK_AND_PLACE).** `ROBOT_CAMERAS=base`, `wrist` or `both` adds a D435-style `rgbd_camera` (424×240, FOV 1.5184, native `*_depth_frame` so the cloud is not rotated twice). Bridges use the same RealSense names as that repo: `/base_cam/color/image_raw`, `/base_cam/depth/image_rect_raw`, `/base_cam/depth/color/points`. Wrist joint has `disableFixedJointLumping` so Gazebo does not attach the sensor to `wrist_3_link`. `ROBOT_CAMERAS_POINTS=1` is required for the cloud. Default launch still has no cameras. Start-pose RGB frames: [docs/cam_base_start.png](docs/cam_base_start.png), [docs/cam_wrist_start.png](docs/cam_wrist_start.png). Depth and pick-time wrist view not re-checked yet.
+- **Point cloud → collision objects.** Same `get_planning_scene_server` as the table-top UR3 demo (crop, plane, cluster, box/cylinder `CollisionObject`s). Octomap was left off on purpose: in that repo a live octomap made MTC abort after grasp. Not live-checked in Gazebo yet. (`config/sensors_3d.yaml` has since been switched to the live octomap for the Nav2 and MoveIt run below, so the two routes now coexist; which one to keep is undecided, see [Nav2 and MoveIt](#nav2-and-moveit-in-gazebo-wip).)
+
+```bash
+ROBOT_CAMERAS=base ROBOT_CAMERAS_POINTS=1 ros2 launch pickplace_rl_mobile wbc_pickplace.launch.py
+ros2 launch pickplace_rl_mobile cloud_collision.launch.py
+python3 scripts/cloud_to_collision.py --shape box --dims 0.065 0.065 0.065
+```
 - **Recording.** A scene-only view is in `config/gui_clean.config` (`gz sim -g --gui-config`), and a side camera for verification is bridged as `/verify_cam`.
+
+---
+
+## Launch Guide
+
+Working paths first; scaffolds and failed Gazebo TQC last.
+
+### Whole-body controller in Gazebo
+
+```bash
+ros2 launch pickplace_rl_mobile wbc_pickplace.launch.py                    # arm-only pick
+ros2 launch pickplace_rl_mobile wbc_pickplace.launch.py drive:=true        # drive up to the cube, then pick
+```
+
+### Gazebo only
+
+```bash
+ros2 launch pickplace_rl_mobile gazebo.launch.py                    # with GUI
+ros2 launch pickplace_rl_mobile gazebo.launch.py headless:=true     # headless
+
+# Warehouse-dressed world for demos and screenshots (same task objects and poses, slower to load, not for training)
+ros2 launch pickplace_rl_mobile gazebo.launch.py world:=pickplace_world_warehouse.world
+```
+
+The warehouse world places the same `object_bin`, `target_zone`, `pickup_object` and camera inside a warehouse shell (AWS RoboMaker Small Warehouse models, vendored under `src/ur_gazebo/models/aws_robomaker_warehouse_*`). Training keeps the minimal `pickplace_world.world`: fewer meshes mean faster resets, and rewards and observations don't depend on scenery.
+
+### Cameras and cloud → collision
+
+```bash
+ROBOT_CAMERAS=base ROBOT_CAMERAS_POINTS=1 ros2 launch pickplace_rl_mobile wbc_pickplace.launch.py
+ros2 launch pickplace_rl_mobile cloud_collision.launch.py
+python3 scripts/cloud_to_collision.py --shape box --dims 0.065 0.065 0.065
+```
+
+Details and caveats: [Gazebo](#gazebo).
+
+### RViz and URDF view
+
+```bash
+ros2 launch pickplace_rl_mobile display_launch.py
+```
+
+### Gazebo TQC training (not a working result)
+
+```bash
+bash src/pickplace_rl_mobile/launch/run_rl_training.sh --resume-best --headless
+```
+
+| Flag | Effect |
+|------|--------|
+| `--resume-best` / `--resume-latest` / `--fresh` / `<checkpoint.zip>` | Which weights to start from |
+| `--headless` | No Gazebo GUI (omit if `DISPLAY` works and you want to watch) |
+| `--curriculum-stage N --timesteps N` | Train a specific curriculum stage |
+| `--fast` | Sparser eval/checkpoint, 1 gradient step, for quick iteration |
+
+Flags combine freely, e.g. `--resume-best --fast --headless`. Full list: `run_rl_training.sh --help`.
+
+Trainer only (Gazebo already running in another terminal):
+
+```bash
+ros2 launch pickplace_rl_mobile rl_train.launch.py
+ros2 launch pickplace_rl_mobile rl_train.launch.py load_model:=./rl_models/best_model/best_model.zip   # resume
+```
+
+### Full system and VLA (scaffolds)
+
+```bash
+ros2 launch pickplace_rl_mobile full_system.launch.py                       # broader inference/demo stack
+ros2 launch pickplace_rl_mobile full_system.launch.py use_nav2:=true        # with Nav2 (draft)
+
+# Gazebo TQC best_model.zip scores success 0.0; do not use it as a demo.
+# MuJoCo clones are not transferred here yet.
+ros2 launch pickplace_rl_mobile vla_full_pipeline.launch.py                 # VLA scaffold, no measured demo
+```
+
+---
+
+## Checkpoints and Monitoring
+
+```bash
+tensorboard --logdir ./rl_models/tensorboard        # open http://localhost:6006
+
+ros2 topic echo /joint_states --once                # check live state
+ros2 topic echo /odom --once
+ros2 topic hz /arm_controller/joint_trajectory --window 5   # is the policy publishing arm commands?
+
+pkill -f "gz sim|ros2 launch|parameter_bridge|train_rl"     # stop Gazebo/ROS if needed
+```
+
+- **Files.** Checkpoints save every 10k steps to `./rl_models/`. The best eval checkpoint is `./rl_models/best_model/best_model.zip` with stats in `best_vecnormalize.pkl`. Latest-run stats go to `./rl_models/vecnormalize.pkl` and replay data to `./rl_models/replay_buffer.pkl`; both are reused automatically on resume when compatible. Eval progress is in `./rl_models/evaluations.npz` (plot with `python3 plot_training.py`).
+- **Trainer behaviour.** It auto-detects legacy 27-dim vs current 46-dim observations, restores VecNormalize and replay-buffer state on resume, and anneals the scripted approach/transport assist to zero over training (eval always runs with assist off, so best-model selection reflects the learned policy alone). `--policy-arch transformer` swaps the MLP head for a self-attention encoder over named observation groups; it needs a fresh model.
+- **Concurrent runs** (e.g. `--policy-arch mlp` vs `transformer`) can share the machine if each gets disjoint `PICKPLACE_DOMAIN_BASE`, `PICKPLACE_TRAIN_PARTITION`, `PICKPLACE_EVAL_PARTITION`, `PICKPLACE_RUNTIME_ROOT` and its own `--save-dir`.
+
+---
+
+## Troubleshooting: Check Your Arm
+
+If the arm does not move, [armdoc](https://github.com/darshmenon/armdoc) reads the running system and names a likely cause. It changes nothing.
+
+```bash
+source /opt/ros/humble/setup.bash
+python3 -m venv --system-site-packages ~/doctor-venv && source ~/doctor-venv/bin/activate
+pip install armdoc
+armdoc --once 10 --moveit      # drop --moveit if MoveIt is not running
+```
+
+This has not been run against this repository's Gazebo launch. A report with no errors does not prove the pick will succeed.
+
+---
+
+## Nav2 and MoveIt in Gazebo (WIP)
+
+Work in progress. Nav2 (with slam_toolbox) drives the base, MoveIt's `move_group` runs next to it and builds collision geometry from the base camera's depth cloud, and the whole-body controller does the pick. They run together in one Gazebo scene and are viewed in one RViz, but they are not yet one task: MoveIt plans nothing here, and Nav2 does not hand over to the pick.
+
+<p align="center"><img src="docs/nav_moveit_rviz_full.jpg" width="100%" alt="Full RViz window: base and wrist camera panels, the displays list, and the 3D arena view with costmap, lidar and octomap"></p>
+<p align="center"><sub><b>The whole RViz window (<code>config/nav_map.rviz</code>).</b> Left: base and wrist camera feeds and the display list (SLAM map, global costmap, lidar, plan, robot, both cameras, MoveIt scene, depth cloud). Right: the arena in an orbit view you can rotate. Frame from the run in the table below, after the Nav2 drive-out. The two close-ups that follow are crops of this run.</sub></p>
+
+<p align="center"><img src="docs/nav_moveit_pick.jpg" width="100%" alt="RViz during the pick: base and wrist cameras on the left, the arena with costmap on the right"></p>
+<p align="center"><sub><b>During the pick.</b> Left: the base camera sees the platform and the arm, and the wrist camera has the red cube between the fingers. Right: the robot at the platform in the arena, with the SLAM map, lidar scan and the inflated costmap around the bin. Crop of one RViz frame, from the run in the table below.</sub></p>
+
+<p align="center"><img src="docs/nav_moveit_driveout.jpg" width="100%" alt="RViz after the Nav2 drive-out: the base near the far wall, with the octomap blocks on the wall and the bin"></p>
+<p align="center"><sub><b>After the pick, a Nav2 goal has driven the base toward the far wall.</b> The coloured blocks (coloured by height) are MoveIt's octomap built from the base camera's depth cloud: the wall at the top right and the bin where the cube was placed. Same run, later frame.</sub></p>
+
+| Part | What was checked | Not yet |
+|---|---|---|
+| Controllers | `arm_controller`, `gripper_controller`, `joint_state_broadcaster` all active | |
+| Whole-body controller | In this one run it drove to the cube, picked, and logged `place complete` with the cube at (0.488, 0.126, 0.1325) | Not re-scored with the true-pose judge; one run, not a rate |
+| Nav2 + slam_toolbox | Goals sent after the pick left the base about 0.15 to 0.2 m from the goal (odom (-1.44, 0.46) for goal (-1.5, 0.6); (-1.02, -1.13) for (-1.2, -1.0)) | No obstacle test, no doorway (the nav world has none), no hand-over to the pick |
+| MoveIt `move_group` | Starts with the `arm` group; the planning scene holds an octomap built from `/base_cam/depth/color/points` (about 30 000 filtered points) | No plan or arm motion was requested through MoveIt |
+| Base pose in MoveIt | Planar virtual joint `odom_base` (odom to `dummy_root`); after driving, the scene's base pose followed TF and the octomap stayed in the `odom` frame | |
+| RViz | `config/nav_map.rviz`: orbit camera you can rotate, both camera feeds, depth cloud, MoveIt scene | Runs at 2 to 4 fps under software rendering |
+
+```bash
+export ROBOT_CAMERAS=both ROBOT_CAMERAS_POINTS=1
+ros2 launch pickplace_rl_mobile wbc_pickplace.launch.py drive:=true headless:=true world:=pickplace_world_nav.world
+ros2 launch pickplace_rl_mobile nav_map.launch.py                       # slam_toolbox + Nav2
+ros2 launch moveit_config move_group.launch.py use_rviz:=false use_sim_time:=true
+rviz2 -d src/pickplace_rl_mobile/config/nav_map.rviz --ros-args -p use_sim_time:=true   # start after move_group
+ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose \
+  "{pose: {header: {frame_id: map}, pose: {position: {x: -1.5, y: 0.6}, orientation: {w: 1.0}}}}"
+```
+
+**What changed to get MoveIt running** (settings and the OMPL adapter format are the ones from UR3_ROS2_PICK_AND_PLACE):
+- `kinematics.yaml` keeps only the `arm` group, with KDL (`trac_ik` is not installed here); the gripper groups are joint lists, so a chain solver cannot load for them.
+- The SRDF robot name now matches the URDF (`mobile_manipulator`), and the OMPL, Pilz and Stomp adapter lists are written as the single strings Humble expects.
+- Collision geometry stays in the world. An earlier version placed hand-made boxes in the robot's own frame, so they drove along with the base; the `odom_base` virtual joint fixes that, and the hand-made boxes are gone, the octomap is the only source.
+- `config/sensors_3d.yaml` turns the live octomap on (5 Hz, 5 cm cells).
+
+**Open**
+- **Octomap or clustered boxes.** In UR3_ROS2_PICK_AND_PLACE a live octomap around the grasped object made MTC abort the next trajectory, which is why the `get_planning_scene_server` route above leaves it off. Nothing here uses MTC yet, so the octomap is on; set `sensors: []` for a grasp if it shows up.
+- **Nav2 and the pick** are separate steps; a navigate-then-pick task node is not written.
+- **Speed.** The machine ran at a load of about 20 on 22 cores during this run, so the sim and the cloud ran at 3 to 7 Hz.
 
 ---
 
@@ -430,104 +596,6 @@ RL step()  (~40 Hz)
 ```
 
 **FK pipeline:** UR3 DH parameters give the EE analytically. A 180° yaw on `base_link_inertia` flips the FK output (x→−x, y→−y) before the arm mount offset is added, giving the EE in the chassis frame, then the world frame via odometry.
-
----
-
-## Launch Guide
-
-### RL training
-
-```bash
-bash src/pickplace_rl_mobile/launch/run_rl_training.sh --resume-best --headless
-```
-
-| Flag | Effect |
-|------|--------|
-| `--resume-best` / `--resume-latest` / `--fresh` / `<checkpoint.zip>` | Which weights to start from |
-| `--headless` | No Gazebo GUI (omit if `DISPLAY` works and you want to watch) |
-| `--curriculum-stage N --timesteps N` | Train a specific curriculum stage |
-| `--fast` | Sparser eval/checkpoint, 1 gradient step, for quick iteration |
-
-Flags combine freely, e.g. `--resume-best --fast --headless`. Full list: `run_rl_training.sh --help`.
-
-### Gazebo only
-
-```bash
-ros2 launch pickplace_rl_mobile gazebo.launch.py                    # with GUI
-ros2 launch pickplace_rl_mobile gazebo.launch.py headless:=true     # headless
-
-# Warehouse-dressed world for demos and screenshots (same task objects and poses, slower to load, not for training)
-ros2 launch pickplace_rl_mobile gazebo.launch.py world:=pickplace_world_warehouse.world
-```
-
-The warehouse world places the same `object_bin`, `target_zone`, `pickup_object` and camera inside a warehouse shell (AWS RoboMaker Small Warehouse models, vendored under `src/ur_gazebo/models/aws_robomaker_warehouse_*`). Training keeps the minimal `pickplace_world.world`: fewer meshes mean faster resets, and rewards and observations don't depend on scenery.
-
-### Whole-body controller in Gazebo
-
-```bash
-ros2 launch pickplace_rl_mobile wbc_pickplace.launch.py                    # arm-only pick
-ros2 launch pickplace_rl_mobile wbc_pickplace.launch.py drive:=true        # drive up to the cube, then pick
-```
-
-### Trainer only
-
-Use this only if Gazebo is already running in another terminal.
-
-```bash
-ros2 launch pickplace_rl_mobile rl_train.launch.py
-ros2 launch pickplace_rl_mobile rl_train.launch.py load_model:=./rl_models/best_model/best_model.zip   # resume
-```
-
-### Full system and VLA pipeline
-
-```bash
-ros2 launch pickplace_rl_mobile full_system.launch.py                       # broader inference/demo stack
-ros2 launch pickplace_rl_mobile full_system.launch.py use_rl:=true use_perception:=false \
-  model_path:=./rl_models/best_model/best_model.zip                         # with RL inference
-ros2 launch pickplace_rl_mobile full_system.launch.py use_nav2:=true        # with Nav2
-
-ros2 launch pickplace_rl_mobile vla_full_pipeline.launch.py                 # VLA pipeline
-ros2 launch pickplace_rl_mobile vla_full_pipeline.launch.py use_llm:=false use_owlv2:=false   # lighter fallback
-```
-
-### RViz and URDF view
-
-```bash
-ros2 launch pickplace_rl_mobile display_launch.py
-```
-
----
-
-## Training
-
-```bash
-tensorboard --logdir ./rl_models/tensorboard        # open http://localhost:6006
-
-ros2 topic echo /joint_states --once                # check live state
-ros2 topic echo /odom --once
-ros2 topic hz /arm_controller/joint_trajectory --window 5   # is the policy publishing arm commands?
-
-pkill -f "gz sim|ros2 launch|parameter_bridge|train_rl"     # stop Gazebo/ROS if needed
-```
-
-- **Files.** Checkpoints save every 10k steps to `./rl_models/`. The best eval checkpoint is `./rl_models/best_model/best_model.zip` with stats in `best_vecnormalize.pkl`. Latest-run stats go to `./rl_models/vecnormalize.pkl` and replay data to `./rl_models/replay_buffer.pkl`; both are reused automatically on resume when compatible. Eval progress is in `./rl_models/evaluations.npz` (plot with `python3 plot_training.py`).
-- **Trainer behaviour.** It auto-detects legacy 27-dim vs current 46-dim observations, restores VecNormalize and replay-buffer state on resume, and anneals the scripted approach/transport assist to zero over training (eval always runs with assist off, so best-model selection reflects the learned policy alone). `--policy-arch transformer` swaps the MLP head for a self-attention encoder over named observation groups; it needs a fresh model.
-- **Concurrent runs** (e.g. `--policy-arch mlp` vs `transformer`) can share the machine if each gets disjoint `PICKPLACE_DOMAIN_BASE`, `PICKPLACE_TRAIN_PARTITION`, `PICKPLACE_EVAL_PARTITION`, `PICKPLACE_RUNTIME_ROOT` and its own `--save-dir`.
-
----
-
-## Troubleshooting: Check Your Arm
-
-If the arm does not move, [armdoc](https://github.com/darshmenon/armdoc) reads the running system and names a likely cause. It changes nothing.
-
-```bash
-source /opt/ros/humble/setup.bash
-python3 -m venv --system-site-packages ~/doctor-venv && source ~/doctor-venv/bin/activate
-pip install armdoc
-armdoc --once 10 --moveit      # drop --moveit if MoveIt is not running
-```
-
-This has not been run against this repository's Gazebo launch. A report with no errors does not prove the pick will succeed.
 
 ---
 
