@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1480 640" width="1480" height="640" font-family="Helvetica, Arial, sans-serif">
+<defs>
+<marker id="ar" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#374151"/></marker>
+<marker id="ao" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker>
+<style>
+.title{font-size:24px;font-weight:700;fill:#111827}
+.hd{font-size:17px;font-weight:700;fill:#ffffff}
+.sub{font-size:12.5px;fill:#ffffff;fill-opacity:.9;font-family:Menlo,Consolas,monospace}
+.tx{font-size:15px;fill:#1f2937}
+.dim{font-size:13.5px;fill:#6b7280}
+.num{font-size:15px;font-weight:700}
+.flow{stroke:#374151;stroke-width:2.2;fill:none;marker-end:url(#ar)}
+.bad{stroke:#dc2626;stroke-width:2;fill:none;stroke-dasharray:6 5;marker-end:url(#ao)}
+</style></defs>
+<rect width="1480" height="640" fill="#ffffff"/>
+<text x="740.0" y="40" text-anchor="middle" class="title">Room carry: doorway and glass</text>
+<rect x="30" y="80" width="270" height="440" rx="12" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+<path d="M30,126 L30,92 Q30,80 42,80 L288,80 Q300,80 300,92 L300,126 Z" fill="#4b5563"/>
+<text x="46" y="101" class="hd">MuJoCo room</text>
+<text x="46" y="118" class="sub">5 x 4 m, room_task.py</text>
+<text x="46" y="160" class="tx">Four walls</text>
+<text x="46" y="186" class="tx">Doorway 0.8 m wide</text>
+<text x="46" y="212" class="tx">Kitchen counter, outside</text>
+<text x="46" y="238" class="tx">Low table at the bin</text>
+<text x="46" y="264" class="tx">Side table, shelf, sofa</text>
+<text x="46" y="290" class="tx">UR3 on a diff-drive base</text>
+<rect x="330" y="80" width="250" height="190" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
+<path d="M330,126 L330,92 Q330,80 342,80 L568,80 Q580,80 580,92 L580,126 Z" fill="#2563eb"/>
+<text x="346" y="101" class="hd">1  Drive to counter</text>
+<text x="346" y="118" class="sub">base_command</text>
+<text x="346" y="160" class="tx">Turn toward the goal,</text>
+<text x="346" y="186" class="tx">then drive, 0.2 m/s</text>
+<text x="346" y="212" class="tx">Stops within 5 cm</text>
+<rect x="620" y="80" width="250" height="190" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
+<path d="M620,126 L620,92 Q620,80 632,80 L858,80 Q870,80 870,92 L870,126 Z" fill="#2563eb"/>
+<text x="636" y="101" class="hd">2  Pick the glass</text>
+<text x="636" y="118" class="sub">WholeBodyController</text>
+<text x="636" y="160" class="tx">Hover, descend, close</text>
+<text x="636" y="186" class="tx">Lift to the carry height</text>
+<text x="636" y="212" class="tx">Base and arm together</text>
+<rect x="910" y="80" width="250" height="190" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
+<path d="M910,126 L910,92 Q910,80 922,80 L1148,80 Q1160,80 1160,92 L1160,126 Z" fill="#2563eb"/>
+<text x="926" y="101" class="hd">3  Tuck the arm in</text>
+<text x="926" y="118" class="sub">move_object</text>
+<text x="926" y="160" class="tx">Pull the glass in to</text>
+<text x="926" y="186" class="tx">0.24 m from the base</text>
+<text x="926" y="212" class="tx">Grip stays closed</text>
+<rect x="1200" y="80" width="250" height="190" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
+<path d="M1200,126 L1200,92 Q1200,80 1212,80 L1438,80 Q1450,80 1450,92 L1450,126 Z" fill="#2563eb"/>
+<text x="1216" y="101" class="hd">4  Carry out and back</text>
+<text x="1216" y="118" class="sub">CarryRoute</text>
+<text x="1216" y="160" class="tx">Waypoints (-1.9, 0) and</text>
+<text x="1216" y="186" class="tx">(-0.9, 0), through the</text>
+<text x="1216" y="212" class="tx">doorway and back inside</text>
+<rect x="330" y="330" width="250" height="190" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
+<path d="M330,376 L330,342 Q330,330 342,330 L568,330 Q580,330 580,342 L580,376 Z" fill="#2563eb"/>
+<text x="346" y="351" class="hd">5  Dock at the table</text>
+<text x="346" y="368" class="sub">drive_base</text>
+<text x="346" y="410" class="tx">Stop 0.44 m short of</text>
+<text x="346" y="436" class="tx">the place point</text>
+<text x="346" y="462" class="tx">Facing the table</text>
+<rect x="620" y="330" width="250" height="190" rx="12" fill="#fef2f2" stroke="#dc2626" stroke-width="1.6"/>
+<path d="M620,376 L620,342 Q620,330 632,330 L858,330 Q870,330 870,342 L870,376 Z" fill="#dc2626"/>
+<text x="636" y="351" class="hd">6  Reach and lower</text>
+<text x="636" y="368" class="sub">move_object</text>
+<text x="636" y="410" class="tx">Extend over the low table</text>
+<text x="636" y="436" class="tx">and lower to rest</text>
+<text x="636" y="462" class="tx">Glass tips here</text>
+<rect x="910" y="330" width="250" height="190" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
+<path d="M910,376 L910,342 Q910,330 922,330 L1148,330 Q1160,330 1160,342 L1160,376 Z" fill="#2563eb"/>
+<text x="926" y="351" class="hd">7  Release</text>
+<text x="926" y="368" class="sub">gripper open</text>
+<text x="926" y="410" class="tx">Open the gripper</text>
+<text x="926" y="436" class="tx">Lift the arm 12 cm</text>
+<text x="926" y="462" class="tx">Wait, then judge</text>
+<line x1="300" y1="175" x2="327" y2="175" class="flow"/>
+<line x1="580" y1="175" x2="617" y2="175" class="flow"/>
+<line x1="870" y1="175" x2="907" y2="175" class="flow"/>
+<line x1="1160" y1="175" x2="1197" y2="175" class="flow"/>
+<path d="M1325.0,270 L1325.0,300 L455.0,300 L455.0,327" class="flow"/>
+<line x1="580" y1="425" x2="617" y2="425" class="flow"/>
+<line x1="870" y1="425" x2="907" y2="425" class="flow"/>
+<rect x="1200" y="330" width="250" height="190" rx="12" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.6"/>
+<path d="M1200,376 L1200,342 Q1200,330 1212,330 L1438,330 Q1450,330 1450,342 L1450,376 Z" fill="#16a34a"/>
+<text x="1216" y="351" class="hd">Checked every step</text>
+<text x="1216" y="368" class="sub">room_task.py</text>
+<text x="1216" y="410" class="tx">Wall contact fails it</text>
+<text x="1216" y="436" class="tx">Tilt over 20 degrees for</text>
+<text x="1216" y="462" class="tx">3 ticks counts as a spill</text>
+<text x="1216" y="488" class="tx">Chassis must clear 0.8 m</text>
+<path d="M745.0,520 L745.0,558" class="bad"/>
+<rect x="600" y="560" width="290" height="64" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.6"/>
+<text x="745.0" y="586" text-anchor="middle" class="tx" font-weight="700">Spill, stage fails</text>
+<text x="745.0" y="608" text-anchor="middle" class="dim">peak tilt about 30 degrees, 0 of 10 seeds</text>
+<text x="1200" y="582" class="dim">Cube stages use the same route:</text>
+<text x="1200" y="604" class="dim">pick, out the doorway, back, place</text>
+</svg>

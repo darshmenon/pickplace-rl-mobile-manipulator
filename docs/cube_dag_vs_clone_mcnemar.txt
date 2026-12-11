@@ -1,0 +1,8 @@
+paired 200
+clone 178/200
+dag 188/200
+only_dag 21
+only_clone 11
+both 167
+neither 1
+McNemar_exact_p 0.110184
