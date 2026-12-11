@@ -1,0 +1,10 @@
+method,axis,seed,ok,phase,steps,timeout
+wbc,cube+fixed,9000,True,5,81,False
+wbc,cube+fixed,9001,True,5,80,False
+wbc,cube+fixed,9002,True,5,81,False
+cube_clone,cube+fixed,9000,True,5,103,False
+cube_clone,cube+fixed,9001,True,5,93,False
+cube_clone,cube+fixed,9002,True,5,98,False
+cube_dagger,cube+fixed,9000,True,5,134,False
+cube_dagger,cube+fixed,9001,True,5,79,False
+cube_dagger,cube+fixed,9002,True,5,121,False

@@ -28,6 +28,7 @@ from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.vec_env import SubprocVecEnv, VecNormalize
 
+from pickplace_rl_mobile.pickplace_env_base import add_success_rule_args
 from pickplace_rl_mobile.pickplace_env_mujoco import PickPlaceEnvMuJoCo
 
 REWARD_SCALE = 0.01  # raw rewards reach ~1e3 per step (grasp / success bonuses)
@@ -38,10 +39,10 @@ class _ScaledReward(gym.RewardWrapper):
         return reward * REWARD_SCALE
 
 
-def _make_env(cube_success=False):
+def _make_env(cube_success=True, domain_rand=False):
     return _ScaledReward(PickPlaceEnvMuJoCo(
         enable_assist=False, whole_body=True, curriculum_stage=0, ee_site='pinch',
-        cube_success=cube_success))
+        cube_success=cube_success, enable_domain_randomization=domain_rand))
 
 
 def load_demos(path):
@@ -111,13 +112,14 @@ def pick_seeds(start, n, corner_frac):
     return seeds
 
 
-def dagger(model, venv, demos, iters, eps, max_steps, bc_steps, eval_seeds, beta0=0.5, seed_start=5000, lr=1e-3, save_dir=None, corner_frac=None, cube_success=False, close_weight=1.0):  # noqa: E501
+def dagger(model, venv, demos, iters, eps, max_steps, bc_steps, eval_seeds, beta0=0.5, seed_start=5000, lr=1e-3, save_dir=None, corner_frac=None, cube_success=True, close_weight=1.0, domain_rand=False, max_cube_x=None):  # noqa: E501
     """Roll out the learner, let the whole-body controller label every visited
     state, aggregate, and retrain. Fixes the drift that plain BC suffers from."""
     from pickplace_rl_mobile.wbc_baseline import WholeBodyController
 
     env = PickPlaceEnvMuJoCo(enable_assist=False, whole_body=True, curriculum_stage=0,
-                             ee_site='pinch', cube_success=cube_success)
+                             ee_site='pinch', cube_success=cube_success,
+                             enable_domain_randomization=domain_rand)
     ctrl = WholeBodyController(env, ee_site='pinch')
     rng = np.random.default_rng(0)
     keys = ('obs', 'act_clean', 'act_exec', 'rew', 'next_obs', 'done', 'ep')
@@ -131,6 +133,8 @@ def dagger(model, venv, demos, iters, eps, max_steps, bc_steps, eval_seeds, beta
             round_seeds = pick_seeds(seed_start + it * 10 * eps, eps, corner_frac)
         for seed in round_seeds:
             obs, _ = env.reset(seed=seed)
+            if max_cube_x is not None and env.real_object_pos[0] > max_cube_x:
+                continue  # beyond the controller's reach, its labels would only teach failures
             ctrl.reset()
             for _ in range(max_steps):
                 clean = ctrl.act()
@@ -146,7 +150,8 @@ def dagger(model, venv, demos, iters, eps, max_steps, bc_steps, eval_seeds, beta
         for k in keys:
             demos[k] = np.concatenate([demos[k], np.asarray(new[k], dtype=np.float32)])
         behavior_clone(model, venv, demos, bc_steps, lr=lr, close_weight=close_weight)
-        sr, ph, st = evaluate(model, venv, eval_seeds, cube_success=cube_success)
+        sr, ph, st = evaluate(model, venv, eval_seeds, cube_success=cube_success,
+                              domain_rand=domain_rand)
         if save_dir:  # later iterations can drift, so keep every one to pick on held-out seeds
             model.save(os.path.join(save_dir, f'tqc_dagger_{it}'))
         print(f'DAgger iter {it} beta={beta:.2f} mixed-rollout wins={wins}/{eps} '
@@ -167,9 +172,10 @@ def fill_buffer(model, venv, demos):
                                 [{'TimeLimit.truncated': False}] * n)
 
 
-def evaluate(model, venv, seeds, max_steps=400, cube_success=False):
+def evaluate(model, venv, seeds, max_steps=400, cube_success=True, domain_rand=False):
     env = PickPlaceEnvMuJoCo(enable_assist=False, whole_body=True, curriculum_stage=0,
-                             ee_site='pinch', cube_success=cube_success)
+                             ee_site='pinch', cube_success=cube_success,
+                             enable_domain_randomization=domain_rand)
     ok, phases, steps = 0, [], []
     for s in seeds:
         obs, _ = env.reset(seed=int(s))
@@ -185,7 +191,7 @@ def evaluate(model, venv, seeds, max_steps=400, cube_success=False):
 
 
 class EvalSave(BaseCallback):
-    def __init__(self, venv, save_dir, every, seeds, cube_success=False):
+    def __init__(self, venv, save_dir, every, seeds, cube_success=True):
         super().__init__()
         self.cube_success = cube_success
         self.venv, self.save_dir, self.every, self.seeds = venv, save_dir, every, seeds
@@ -238,9 +244,11 @@ def main():
                    help='fixed entropy coefficient for online fine-tuning (auto-tuning pulls the cloned actor apart)')  # noqa: E501
     p.add_argument('--eval-seeds', type=int, default=8)
     p.add_argument('--eval-every', type=int, default=10_000)
-    p.add_argument('--cube-success', action='store_true',
-                   help='target on the platform, success judged on the resting cube '
-                        '(use demos collected with the same flag)')
+    add_success_rule_args(p)
+    p.add_argument('--dagger-max-cube-x', type=float, default=None,
+                   help='skip DAgger rollouts whose cube starts beyond this x (m)')
+    p.add_argument('--domain-rand', action='store_true',
+                   help='randomise friction, mass and start pose in every environment')
     p.add_argument('--seed', type=int, default=None,
                    help='torch seed for weights and batches (default torch\'s own fixed one)')
     args = p.parse_args()
@@ -252,7 +260,8 @@ def main():
     print(f'{len(demos["obs"])} demo transitions', flush=True)
     eval_seeds = np.arange(100, 100 + args.eval_seeds)  # same seeds as the comparison
 
-    venv = VecNormalize(make_vec_env(functools.partial(_make_env, args.cube_success),
+    make_one = functools.partial(_make_env, args.cube_success, args.domain_rand)
+    venv = VecNormalize(make_vec_env(make_one,
                                      n_envs=args.n_envs,
                                      vec_env_cls=SubprocVecEnv,
                                      vec_env_kwargs=dict(start_method='spawn')),
@@ -265,7 +274,8 @@ def main():
     else:
         print('stage 1 behavior cloning', flush=True)
         behavior_clone(model, venv, demos, args.bc_steps)
-    sr, ph, st = evaluate(model, venv, eval_seeds, cube_success=args.cube_success)
+    sr, ph, st = evaluate(model, venv, eval_seeds, cube_success=args.cube_success,
+                          domain_rand=args.domain_rand)
     print(f'BC policy eval success={sr:.2f} max_phase={ph:.2f} steps={st:.0f}', flush=True)
     model.save(os.path.join(args.save_dir, 'tqc_bc'))
     venv.save(os.path.join(args.save_dir, 'vecnormalize.pkl'))
@@ -277,7 +287,8 @@ def main():
                        beta0=args.dagger_beta, seed_start=args.dagger_seed_start,
                        lr=args.dagger_lr, save_dir=args.save_dir,
                        corner_frac=args.dagger_corner_frac, close_weight=args.close_weight,
-                       cube_success=args.cube_success)
+                       cube_success=args.cube_success, domain_rand=args.domain_rand,
+                       max_cube_x=args.dagger_max_cube_x)
         model.save(os.path.join(args.save_dir, 'tqc_dagger'))
         np.savez_compressed(os.path.join(args.save_dir, 'demos_dagger.npz'), **demos)
 
@@ -305,7 +316,8 @@ def main():
         import torch as th
         model.ent_coef_optimizer = None  # train() falls back to the fixed ent_coef_tensor
         model.ent_coef_tensor = th.tensor(float(args.ft_ent), device=model.device)
-        sr, ph, st = evaluate(model, venv, eval_seeds, cube_success=args.cube_success)
+        sr, ph, st = evaluate(model, venv, eval_seeds, cube_success=args.cube_success,
+                              domain_rand=args.domain_rand)
         print(f'after warm-up eval success={sr:.2f} max_phase={ph:.2f}', flush=True)
 
         if args.bc_weight > 0:

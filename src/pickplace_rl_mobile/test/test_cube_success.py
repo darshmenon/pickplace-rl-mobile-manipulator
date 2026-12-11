@@ -25,7 +25,13 @@ def judge(env, positions, gripper=0.0):
     return None
 
 
-def test_default_task_is_unchanged():
+def test_default_task_judges_the_cube_on_the_platform():
+    env = make(True)
+    assert env.cube_success
+    assert np.allclose(env.target_pos, [0.6, 0.18, 0.15])
+
+
+def test_soft_success_keeps_the_off_platform_target():
     assert np.allclose(make(False).target_pos, [0.6, 0.5, 0.15])
 
 

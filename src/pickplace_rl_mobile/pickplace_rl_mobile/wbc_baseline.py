@@ -28,6 +28,7 @@ import argparse
 import numpy as np
 import mujoco
 
+from pickplace_rl_mobile.pickplace_env_base import add_success_rule_args
 from pickplace_rl_mobile.pickplace_env_mujoco import PickPlaceEnvMuJoCo
 
 # Position-actuator gains of the six arm joints (mujoco_assets/ur3), used for
@@ -310,8 +311,7 @@ def main():
     p.add_argument('--seed', type=int, default=0)
     p.add_argument('--max-regrasps', type=int, default=0,
                    help='retries after a failed lift (default 0, off)')
-    p.add_argument('--cube-success', action='store_true',
-                   help='target on the platform, success judged on the resting cube')
+    add_success_rule_args(p)
     args = p.parse_args()
     env = PickPlaceEnvMuJoCo(enable_assist=False, whole_body=True, curriculum_stage=0,
                              ee_site=args.ee_site, cube_success=args.cube_success)

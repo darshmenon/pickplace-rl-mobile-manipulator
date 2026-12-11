@@ -23,6 +23,8 @@ import os
 
 import numpy as np
 
+from pickplace_rl_mobile.pickplace_env_base import add_success_rule_args
+
 _FIELDS = ('obs', 'act_clean', 'act_exec', 'rew', 'next_obs', 'done', 'ep')
 
 
@@ -96,8 +98,7 @@ def main():
                    help='std of action noise on executed arm actions (base gets 5x)')
     p.add_argument('--seed', type=int, default=1000)
     p.add_argument('--out', default='demos/wbc_pinch.npz')
-    p.add_argument('--cube-success', action='store_true',
-                   help='target on the platform, keep episodes where the cube ends up there')
+    add_success_rule_args(p)
     p.add_argument('--pad-friction-range', type=float, nargs=2, metavar=('LOW', 'HIGH'),
                    default=None, help='scale the pad friction per episode (default off)')
     args = p.parse_args()

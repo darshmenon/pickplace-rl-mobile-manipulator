@@ -17,7 +17,7 @@ sensitivity  One parameter at a time (pad friction, cube friction, cube mass, gr
   python3 -m pickplace_rl_mobile.robustness_sweep sensitivity --seeds 10
   python3 -m pickplace_rl_mobile.robustness_sweep offset --clone rl_models/mujoco_ft_v3/tqc_bc.zip
 
---cube-success puts the target on the platform and judges the resting cube.
+Cube-judged success is the default; --soft-success keeps the legacy gripper metric.
 Policy is the whole-body controller unless --clone is given (then the cloned actor).
 """
 
@@ -27,6 +27,7 @@ import csv
 
 import numpy as np
 
+from pickplace_rl_mobile.pickplace_env_base import add_success_rule_args
 from pickplace_rl_mobile.pickplace_env_mujoco import PickPlaceEnvMuJoCo
 
 OFFSETS_M = (0.02, 0.05, 0.10, 0.20)
@@ -35,7 +36,7 @@ SCALES = (0.5, 0.75, 1.0, 1.5, 2.0)
 NOISE_M = (0.0, 0.005, 0.01, 0.02)
 
 
-def make_env(cube_success=False):
+def make_env(cube_success=True):
     return PickPlaceEnvMuJoCo(enable_assist=False, whole_body=True, curriculum_stage=0,
                               ee_site='pinch', cube_success=cube_success)
 
@@ -210,8 +211,7 @@ def to_markdown(title, header, rows, n_seeds, who):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('mode', choices=['offset', 'sensitivity', 'noise'])
-    p.add_argument('--cube-success', action='store_true',
-                   help='target on the platform, success judged on the resting cube')
+    add_success_rule_args(p)
     p.add_argument('--per-seed', default=None,
                    help='sensitivity and noise: write one CSV row per episode')
     p.add_argument('--seeds', type=int, default=10)
@@ -228,6 +228,8 @@ def main():
     log = [] if args.per_seed else None
     if args.cube_success:
         who += ' (cube-judged success, target on the platform)'
+    else:
+        who += ' (soft success, gripper after lift)'
     if args.mode == 'noise':
         text = to_markdown('Cube position noise', ('Parameter', 'Std (m)'),
                            noise_sweep(env, policy, seeds, log), args.seeds, who)

@@ -1,0 +1,134 @@
+{
+  "config": {
+    "seeds": [
+      9000,
+      9001,
+      9002
+    ],
+    "cube_success": true,
+    "domain_rand": false,
+    "axis": "cube+fixed",
+    "suite": "cube-smoke",
+    "methods": [
+      "wbc",
+      "cube_clone",
+      "cube_dagger"
+    ]
+  },
+  "summaries": [
+    {
+      "method": "wbc",
+      "axis": "cube+fixed",
+      "n": 3,
+      "success": 3,
+      "rate": 1.0,
+      "mean_steps_ok": 80.66666666666667,
+      "failures_by_phase": {},
+      "note": ""
+    },
+    {
+      "method": "cube_clone",
+      "axis": "cube+fixed",
+      "n": 3,
+      "success": 3,
+      "rate": 1.0,
+      "mean_steps_ok": 98.0,
+      "failures_by_phase": {},
+      "note": ""
+    },
+    {
+      "method": "cube_dagger",
+      "axis": "cube+fixed",
+      "n": 3,
+      "success": 3,
+      "rate": 1.0,
+      "mean_steps_ok": 111.33333333333333,
+      "failures_by_phase": {},
+      "note": ""
+    }
+  ],
+  "skipped": [],
+  "rows": [
+    {
+      "seed": 9000,
+      "ok": true,
+      "phase": 5,
+      "steps": 81,
+      "timeout": false,
+      "method": "wbc",
+      "axis": "cube+fixed"
+    },
+    {
+      "seed": 9001,
+      "ok": true,
+      "phase": 5,
+      "steps": 80,
+      "timeout": false,
+      "method": "wbc",
+      "axis": "cube+fixed"
+    },
+    {
+      "seed": 9002,
+      "ok": true,
+      "phase": 5,
+      "steps": 81,
+      "timeout": false,
+      "method": "wbc",
+      "axis": "cube+fixed"
+    },
+    {
+      "seed": 9000,
+      "ok": true,
+      "phase": 5,
+      "steps": 103,
+      "timeout": false,
+      "method": "cube_clone",
+      "axis": "cube+fixed"
+    },
+    {
+      "seed": 9001,
+      "ok": true,
+      "phase": 5,
+      "steps": 93,
+      "timeout": false,
+      "method": "cube_clone",
+      "axis": "cube+fixed"
+    },
+    {
+      "seed": 9002,
+      "ok": true,
+      "phase": 5,
+      "steps": 98,
+      "timeout": false,
+      "method": "cube_clone",
+      "axis": "cube+fixed"
+    },
+    {
+      "seed": 9000,
+      "ok": true,
+      "phase": 5,
+      "steps": 134,
+      "timeout": false,
+      "method": "cube_dagger",
+      "axis": "cube+fixed"
+    },
+    {
+      "seed": 9001,
+      "ok": true,
+      "phase": 5,
+      "steps": 79,
+      "timeout": false,
+      "method": "cube_dagger",
+      "axis": "cube+fixed"
+    },
+    {
+      "seed": 9002,
+      "ok": true,
+      "phase": 5,
+      "steps": 121,
+      "timeout": false,
+      "method": "cube_dagger",
+      "axis": "cube+fixed"
+    }
+  ]
+}

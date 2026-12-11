@@ -37,10 +37,22 @@ _UR3_DH = [
 # UR3 joint limits (rad) — clamp targets to these to prevent windup
 _UR3_JOINT_LOW = np.array([-2*np.pi, -2*np.pi, -np.pi,    -2*np.pi, -2*np.pi, -2*np.pi])
 STEP_COST = 1.0  # reward lost every step, so waiting is never free
-# default task: target beside the platform, success judged on the gripper (published numbers)
+# soft-success (legacy): target beside the platform, success judged on the gripper
 TARGET_POS = (0.6, 0.5, 0.15)
-# cube_success task: target on the platform, success judged on the cube once it rests
+# default cube_success task: target on the platform, success judged on the cube once it rests
 PLATFORM_TARGET_POS = (0.6, 0.18, 0.15)
+
+
+def add_success_rule_args(parser):
+    """CLI: cube-judged is the default; --soft-success keeps the legacy gripper metric."""
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
+        '--cube-success', dest='cube_success', action='store_true',
+        help='(default) target on the platform, success judged on the resting cube')
+    group.add_argument(
+        '--soft-success', dest='cube_success', action='store_false',
+        help='legacy soft metric: gripper near the off-platform target after a lift')
+    parser.set_defaults(cube_success=True)
 MAX_OBJ_DIST = 1.5  # episode ends when the cube is farther than this from the base
 MAX_TILT_DEG = None  # opt-in: a placed cube must also lie within this tilt
 PLACE_STILL = 0.002  # a released cube is at rest once it moves less than this in one step
@@ -111,7 +123,7 @@ class PickPlaceEnvBase(gym.Env):
         enable_domain_randomization=True,
         enable_assist=True,
         whole_body=False,
-        cube_success=False,
+        cube_success=True,
     ):
         super().__init__()
         self.cube_success = bool(cube_success)

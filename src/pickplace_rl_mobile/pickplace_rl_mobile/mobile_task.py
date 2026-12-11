@@ -41,6 +41,20 @@ STANDOFF = CUBE_X             # the drive skill stops this far short of the cube
 IMAGE_SIZE = 96
 
 
+def render_rgbd(model, data, camera, width=IMAGE_SIZE, height=IMAGE_SIZE):
+    """RGB uint8 (H,W,3) and depth float32 metres (H,W) from a named MuJoCo camera."""
+    rgb_r = mujoco.Renderer(model, height, width)
+    rgb_r.update_scene(data, camera=camera)
+    rgb = rgb_r.render().copy()
+    rgb_r.close()
+    depth_r = mujoco.Renderer(model, height, width)
+    depth_r.enable_depth_rendering()
+    depth_r.update_scene(data, camera=camera)
+    depth = depth_r.render().copy()
+    depth_r.close()
+    return rgb, depth
+
+
 def _look_at_quat(pos, target, up):
     """Camera orientation (MuJoCo cameras look along -z, with y up)."""
     back = np.asarray(pos, dtype=float) - target

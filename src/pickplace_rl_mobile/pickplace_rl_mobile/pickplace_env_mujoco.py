@@ -235,7 +235,7 @@ class PickPlaceEnvMuJoCo(PickPlaceEnvBase):
         render=False,
         whole_body=False,
         ee_site='flange',
-        cube_success=False,
+        cube_success=True,
         room=False,
         object_kind='cube',
         arm_visuals=False,

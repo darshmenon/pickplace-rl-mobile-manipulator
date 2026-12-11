@@ -53,6 +53,17 @@ def test_model_has_both_cameras_and_a_shifted_platform():
     assert model.geom('bin_wall_3').id >= 0
 
 
+def test_mujoco_rgbd_render_shapes():
+    import mujoco
+    model = mt.build_model(0.0)
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+    rgb, depth = mt.render_rgbd(model, data, 'base_cam', width=32, height=24)
+    assert rgb.shape == (24, 32, 3) and rgb.dtype == np.uint8
+    assert depth.shape == (24, 32) and depth.dtype == np.float32
+    assert np.isfinite(depth).any() and depth.max() > depth.min()
+
+
 def test_target_height_option_moves_only_the_release_height():
     default = mt.MobilePickEnv(0.0, with_bin=True)
     low = mt.MobilePickEnv(0.0, with_bin=True, target_z=0.1375)

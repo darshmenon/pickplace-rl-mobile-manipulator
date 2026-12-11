@@ -20,11 +20,12 @@ from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
 from pickplace_rl_mobile.bc_finetune import PickPlaceEnvMuJoCo, _make_env, build_model, load_demos
+from pickplace_rl_mobile.pickplace_env_base import add_success_rule_args
 
 PHASES = {0: 'approach', 1: 'pre-grasp', 2: 'descend', 3: 'grasp', 4: 'lift', 5: 'place'}
 
 
-def run(clone_path, demos_path, seed_start, n_seeds, max_steps=400, cube_success=False,
+def run(clone_path, demos_path, seed_start, n_seeds, max_steps=400, cube_success=True,
         domain_rand=False):
     venv = VecNormalize(make_vec_env(_make_env, n_envs=1, vec_env_cls=DummyVecEnv),
                         norm_obs=True, norm_reward=False, clip_obs=10.0)
@@ -85,8 +86,7 @@ def main():
     p.add_argument('--out', default=None, help='write the table to this markdown file')
     p.add_argument('--label', default=None, help='policy name in the report (default the file)')
     p.add_argument('--per-seed', default=None, help='write one CSV row per seed')
-    p.add_argument('--cube-success', action='store_true',
-                   help='target on the platform, success judged on the resting cube')
+    add_success_rule_args(p)
     p.add_argument('--domain-rand', action='store_true',
                    help='turn the environment domain randomisation on (the policies never saw it)')
     args = p.parse_args()
@@ -97,6 +97,8 @@ def main():
     label = args.label or os.path.basename(args.clone)
     if args.cube_success:
         label += ' (cube-judged success, target on the platform)'
+    else:
+        label += ' (soft success, gripper after lift)'
     if args.domain_rand:
         label += ' (domain randomisation on)'
     text = report(rows, label)

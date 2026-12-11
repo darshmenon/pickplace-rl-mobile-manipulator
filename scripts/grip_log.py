@@ -1,23 +1,27 @@
 """Pure-policy gripper (action[6]) log at given seeds. Run from src/pickplace_rl_mobile:
-  nice -n 19 python3 grip_log.py --clone <zip> --seeds 7008,7023 --out file.json
+  nice -n 19 python3 ../../scripts/grip_log.py --clone <zip> --seeds 7008,7023 --out file.json
 Same loop as failure_benchmark.run (deterministic actor, no expert mixing)."""
-import argparse, json
+import argparse
+import functools
+import json
 import torch
 import torch._dynamo  # noqa: F401
 import numpy as np
 from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 from pickplace_rl_mobile.bc_finetune import PickPlaceEnvMuJoCo, _make_env, build_model, load_demos
+from pickplace_rl_mobile.pickplace_env_base import add_success_rule_args
 
 p = argparse.ArgumentParser()
 p.add_argument('--clone', required=True)
 p.add_argument('--stats-demos', default='demos/wbc_pinch_v3.npz')
 p.add_argument('--seeds', required=True)
-p.add_argument('--cube-success', action='store_true', help='cube judged task')
+add_success_rule_args(p)
 p.add_argument('--out', required=True)
 a = p.parse_args()
 seeds = [int(s) for s in a.seeds.split(',')]
-venv = VecNormalize(make_vec_env(_make_env, n_envs=1, vec_env_cls=DummyVecEnv),
+make_one = functools.partial(_make_env, a.cube_success, False)
+venv = VecNormalize(make_vec_env(make_one, n_envs=1, vec_env_cls=DummyVecEnv),
                     norm_obs=True, norm_reward=False, clip_obs=10.0)
 m = build_model(venv, load_demos(a.stats_demos))
 m.set_parameters(a.clone)
