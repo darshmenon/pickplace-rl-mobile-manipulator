@@ -58,7 +58,10 @@ def test_mujoco_rgbd_render_shapes():
     model = mt.build_model(0.0)
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)
-    rgb, depth = mt.render_rgbd(model, data, 'base_cam', width=32, height=24)
+    try:
+        rgb, depth = mt.render_rgbd(model, data, 'base_cam', width=32, height=24)
+    except mujoco.FatalError as e:  # headless runner (CI) with no OpenGL context
+        pytest.skip(f'no OpenGL context for MuJoCo rendering: {str(e)[:60]}')
     assert rgb.shape == (24, 32, 3) and rgb.dtype == np.uint8
     assert depth.shape == (24, 32) and depth.dtype == np.float32
     assert np.isfinite(depth).any() and depth.max() > depth.min()

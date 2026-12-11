@@ -1,5 +1,4 @@
-planning_plugins:
-  - stomp_moveit/StompPlanner
+planning_plugin: stomp_moveit/StompPlanner
 # The order of the elements in the adapter corresponds to the order they are processed by the motion planning pipeline.
 request_adapters: >-
   default_planner_request_adapters/ResolveConstraintFrames
