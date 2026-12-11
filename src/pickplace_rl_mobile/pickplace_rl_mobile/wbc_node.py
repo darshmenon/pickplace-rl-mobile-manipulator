@@ -26,6 +26,7 @@ from rclpy.node import Node
 from sensor_msgs.msg import JointState
 from tf2_msgs.msg import TFMessage
 from std_msgs.msg import String
+from std_srvs.srv import Trigger
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
 from pickplace_rl_mobile.cube_slot import CubeFollower
@@ -75,6 +76,8 @@ class WbcNode(Node):
         self.declare_parameter('grasp_tol', 0.008)
         # pad gap = cube width at ~0.23, so squeeze past it
         self.declare_parameter('grasp_close_target', 0.30)
+        # Nav2 hand-over: stay idle until /wbc/start_pick (default off = old behaviour)
+        self.declare_parameter('wait_for_start', False)
 
         self.rate = float(self.get_parameter('rate').value)
         self.target = np.array(self.get_parameter('target_pos').value, dtype=float)
@@ -120,8 +123,10 @@ class WbcNode(Node):
         self.phase = 1
         self.closed_ticks = 0
         self.done = False
+        self.place_ok = False
         self.drop = DropDetector()
         self.release = None  # set once the controller decides to let go at the target
+        self._armed = not bool(self.get_parameter('wait_for_start').value)
 
         self.create_subscription(JointState, '/joint_states', self._on_joints, 10)
         self.create_subscription(Odometry, '/odom', self._on_odom, 10)
@@ -135,9 +140,13 @@ class WbcNode(Node):
         self._arm_pub = self.create_publisher(
             JointTrajectory, '/arm_controller/joint_trajectory', 10)
         self._cmd_pub = self.create_publisher(Twist, '/cmd_vel', 10)
+        self._status_pub = self.create_publisher(String, '/wbc/status', 10)
         self._grp = ActionClient(self, GripperCommand, '/gripper_controller/gripper_cmd')
+        self.create_service(Trigger, '/wbc/start_pick', self._on_start_pick)
         self.create_timer(1.0 / self.rate, self._tick)
-        self.get_logger().info('WBC node ready')
+        self.create_timer(0.5, self._publish_status)
+        armed = 'armed' if self._armed else 'waiting for /wbc/start_pick'
+        self.get_logger().info(f'WBC node ready ({armed})')
 
     # ------------------------------------------------------------------ inputs
     def _on_joints(self, msg):
@@ -182,6 +191,36 @@ class WbcNode(Node):
             self.safety_ok = not json.loads(msg.data).get('e_stop', False)
         except (json.JSONDecodeError, AttributeError):
             pass
+
+    def _on_start_pick(self, _request, response):
+        self.done = False
+        self.place_ok = False
+        self.release = None
+        self._restart_pick()
+        # After Nav2 the base is not at spawn origin. Keep the base parked (high
+        # weight in W) but use live odom in the shadow so the cube pose matches the arm.
+        if self.have_odom:
+            self.fixed_base = False
+            self.ctrl.lock_base_fine = True
+            arm_w = float(self.ctrl.W[0, 0])
+            self.ctrl.W = np.diag([arm_w] * 6 + [1e4, 5e4])
+        self._armed = True
+        response.success = True
+        response.message = 'pick started'
+        self.get_logger().info(
+            f'start_pick: armed (fixed_base={self.fixed_base} '
+            f'base={np.round(self.base, 3).tolist()})')
+        self._publish_status()
+        return response
+
+    def _publish_status(self):
+        self._status_pub.publish(String(data=json.dumps({
+            'armed': self._armed,
+            'done': self.done,
+            'place_ok': self.place_ok,
+            'phase': self.phase,
+            'stage': getattr(self.ctrl, 'stage', ''),
+        })))
 
     # ------------------------------------------------------------------ shadow
     def _sync_shadow(self):
@@ -274,6 +313,9 @@ class WbcNode(Node):
     def _tick(self):
         if not (self.have_joints and self.have_odom and self.perception_received):
             return
+        # Idle until /wbc/start_pick: do NOT publish /cmd_vel (that would cancel Nav2).
+        if not self._armed:
+            return
         if not self.safety_ok or self.done:
             self._stop()
             return
@@ -341,6 +383,7 @@ class WbcNode(Node):
             self._report_place()
 
     def _report_place(self):
+        self.place_ok = False
         if not (self.use_perception or self.gt_object):
             self.get_logger().warn('place NOT confirmed (no cube pose feed to check it)')
         elif self._cube_pose_now() is None:
@@ -350,7 +393,9 @@ class WbcNode(Node):
         elif not self.tracker.placed(self.object_pos, self.target):
             self.get_logger().warn('place NOT confirmed by the cube pose (cube not at target)')
         else:
+            self.place_ok = True
             self.get_logger().info('place complete')
+        self._publish_status()
 
     def _publish(self, a):
         vel = np.clip(_ACTION_TO_VEL * a[:6], -_ARM_MAX_VEL, _ARM_MAX_VEL)

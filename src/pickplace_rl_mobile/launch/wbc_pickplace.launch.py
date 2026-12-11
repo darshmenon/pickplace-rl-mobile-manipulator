@@ -54,6 +54,7 @@ def _setup(context):
     # rigid pads (FIXED_PAD_ANGLE, see pad_joints.py) meet on air near 0.55 rad, so the
     # "closed on air" limit has to sit below that
     pads = {'grasp_finger_max': 0.45} if os.environ.get('FIXED_PAD_ANGLE', '').strip() else {}
+    wait_start = LaunchConfiguration('wait_for_start').perform(context).lower() == 'true'
     wbc = Node(
         package='pickplace_rl_mobile',
         executable='wbc_node',
@@ -70,6 +71,8 @@ def _setup(context):
             'target_pos': [0.5, 0.14, 0.14],
             'gravity_ff': 0.0,
             'descend_tol': 0.004,
+            # Nav2 hand-over: idle until /wbc/start_pick
+            'wait_for_start': wait_start,
             **pads,
         }],
     )
@@ -143,5 +146,8 @@ def generate_launch_description():
         # vel (velocity plugin) or glide (set_pose)
         DeclareLaunchArgument('drive_mode', default_value='vel'),
         DeclareLaunchArgument('world', default_value='pickplace_world.world'),
+        DeclareLaunchArgument(
+            'wait_for_start', default_value='false',
+            description='If true, wbc_node idles until /wbc/start_pick (Nav2 hand-over)'),
         OpaqueFunction(function=_setup),
     ])

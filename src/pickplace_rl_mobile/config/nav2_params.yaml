@@ -76,8 +76,10 @@ controller_server:
     general_goal_checker:
       stateful: true
       plugin: "nav2_controller::SimpleGoalChecker"
-      xy_goal_tolerance: 0.15
-      yaw_goal_tolerance: 0.25
+      # WBC base-offset sweep: >2 cm too far forward kills the pick; 5 deg yaw is fine.
+      # Stop short of the cube, not past it. 5 cm / ~6 deg is the hand-over budget.
+      xy_goal_tolerance: 0.05
+      yaw_goal_tolerance: 0.10
 
     FollowPath:
       plugin: "dwb_core::DWBLocalPlanner"
@@ -103,7 +105,7 @@ controller_server:
       linear_granularity: 0.05
       angular_granularity: 0.025
       transform_tolerance: 0.2
-      xy_goal_tolerance: 0.15
+      xy_goal_tolerance: 0.05
       trans_stopped_velocity: 0.25
       short_circuit_trajectory_evaluation: true
       stateful: true

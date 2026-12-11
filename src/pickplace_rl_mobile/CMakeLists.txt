@@ -84,6 +84,16 @@ install(PROGRAMS
   DESTINATION lib/${PROJECT_NAME}
   RENAME vla_coordinator_node
 )
+install(PROGRAMS
+  pickplace_rl_mobile/nav_wbc_pick_node.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME nav_wbc_pick
+)
+install(PROGRAMS
+  pickplace_rl_mobile/navigate_and_pick_node.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME navigate_and_pick
+)
 
 # Install config files
 
