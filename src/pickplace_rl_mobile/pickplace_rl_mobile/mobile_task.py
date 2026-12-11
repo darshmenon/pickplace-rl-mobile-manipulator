@@ -96,7 +96,7 @@ class MobilePickEnv(pm.PickPlaceEnvMuJoCo):
         self.target_z = target_z  # release height of the cube centre; None keeps the default
         self._rng = None
         original = pm._build_model
-        pm._build_model = lambda: build_model(self.distance, with_bin)
+        pm._build_model = lambda **_: build_model(self.distance, with_bin)
         try:
             super().__init__(enable_assist=False, whole_body=True, curriculum_stage=0,
                              ee_site='pinch', cube_success=True, **kwargs)
