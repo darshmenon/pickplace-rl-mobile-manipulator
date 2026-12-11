@@ -1,49 +1,116 @@
-"""Opt-in RGB cameras for the Gazebo robot, a base camera and a wrist camera.
+"""Opt-in RGB-D cameras, matching UR3_ROS2_PICK_AND_PLACE's D435 + RealSense topics.
 
-The default URDF has no camera, so training renders nothing extra. ROBOT_CAMERAS=base, wrist or
-both makes gazebo.launch.py add them to the URDF text and bridge their images. A Gazebo camera
-looks along +x of its link. The base camera sits at the front of the chassis, pitched down so the
-platform ahead is in view. The wrist camera is fixed to tool0 beside the gripper and looks along
-tool0 +z, the approach direction, so the cube is in view during the descent.
+The default URDF has no camera. ROBOT_CAMERAS=base, wrist or both adds rgbd_camera
+sensors (same D435-style params as that repo) and bridges them to RealSense-style
+names so get_planning_scene_server can turn the cloud into MoveIt CollisionObjects.
+
+Gazebo's rgbd_camera looks along +x of its link. Point-cloud XYZ is in that NATIVE
+frame (X forward), so gz_frame_id is {name}_depth_frame, not the optical frame —
+same 2026-08-08 fix as intel_rgbd_cam_d435.urdf.xacro in the UR3 project.
 """
 
 MODES = ('base', 'wrist', 'both')
-BASE_TOPIC = 'base_cam/image_raw'
-WRIST_TOPIC = 'wrist_cam/image_raw'
+
+BASE_PREFIX = 'base_cam'
+WRIST_PREFIX = 'wrist_cam'
+
+# D435 numbers from UR3_ROS2_PICK_AND_PLACE/ur_description/urdf/intel_rgbd_cam_d435.urdf.xacro
+_D435_FOV = 1.5184
+_D435_NEAR = 0.05
+_D435_FAR = 1.5
+_D435_W, _D435_H = 424, 240
 
 _TEMPLATE = """  <link name="{name}_link" />
   <joint name="{name}_joint" type="fixed">
     <parent link="{parent}" />
     <child link="{name}_link" />
     <origin xyz="{xyz}" rpy="{rpy}" />
+    {lumping}
   </joint>
+  <joint name="{name}_depth_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <parent link="{name}_link"/>
+    <child link="{name}_depth_frame"/>
+  </joint>
+  <link name="{name}_depth_frame"/>
   <gazebo reference="{name}_link">
-    <sensor name="{name}" type="camera">
-      <gz_frame_id>{name}_link</gz_frame_id>
-      <update_rate>10.0</update_rate>
+    <sensor name="{name}" type="rgbd_camera">
       <always_on>true</always_on>
+      <update_rate>10.0</update_rate>
+      <gz_frame_id>{name}_depth_frame</gz_frame_id>
       <topic>{topic}</topic>
       <camera>
         <horizontal_fov>{fov}</horizontal_fov>
-        <image><width>320</width><height>240</height><format>R8G8B8</format></image>
-        <clip><near>{near}</near><far>3</far></clip>
+        <image><width>{width}</width><height>{height}</height></image>
+        <clip><near>{near}</near><far>{far}</far></clip>
       </camera>
+      <output>
+        <image>true</image>
+        <depth_image>true</depth_image>
+        <point_cloud>true</point_cloud>
+      </output>
     </sensor>
   </gazebo>
 """
 
-# chassis front edge is x = 0.225; pitch 0.5 rad looks down at the platform
-_BASE = dict(name='base_cam', parent='chassis_link', xyz='0.2 0 0.2', rpy='0 0.5 0',
-             topic=BASE_TOPIC, fov=1.2, near=0.05)
-# rpy 0 -pi/2 0 turns camera +x onto tool0 +z; 6 cm to the side and 5 cm along the approach axis
-_WRIST = dict(name='wrist_cam', parent='tool0', xyz='0.06 0 0.05', rpy='0 -1.5708 0',
-              topic=WRIST_TOPIC, fov=1.4, near=0.03)
+# Wrist: SDFormat otherwise lumps this fixed joint into wrist_3_link and the
+# sensor publishes under the wrong gz path (UR3 wrist xacro comment).
+_WRIST_LUMPING = '<gazebo><disableFixedJointLumping>true</disableFixedJointLumping></gazebo>'
+
+_BASE = dict(name='base_cam', parent='chassis_link', xyz='0.22 0 0.32', rpy='0 0.55 0',
+             topic=BASE_PREFIX, fov=_D435_FOV, near=_D435_NEAR, far=_D435_FAR,
+             width=_D435_W, height=_D435_H, lumping='')
+# Same tool0 mount as intel_rgbd_cam_d435_wrist.urdf.xacro
+_WRIST = dict(name='wrist_cam', parent='tool0', xyz='0.06 0 0.04', rpy='0 -1.1345 3.1416',
+              topic=WRIST_PREFIX, fov=_D435_FOV, near=_D435_NEAR, far=_D435_FAR,
+              width=_D435_W, height=_D435_H, lumping=_WRIST_LUMPING)
+
+
+def _prefixes(mode):
+    _check(mode)
+    return {'base': [BASE_PREFIX], 'wrist': [WRIST_PREFIX],
+            'both': [BASE_PREFIX, WRIST_PREFIX]}[mode]
 
 
 def camera_topics(mode):
-    """Image topics that `mode` adds."""
-    _check(mode)
-    return {'base': [BASE_TOPIC], 'wrist': [WRIST_TOPIC], 'both': [BASE_TOPIC, WRIST_TOPIC]}[mode]
+    """Colour image topics after the RealSense-style remap."""
+    return [f'{p}/color/image_raw' for p in _prefixes(mode)]
+
+
+def depth_topics(mode):
+    return [f'{p}/depth/image_rect_raw' for p in _prefixes(mode)]
+
+
+def camera_info_topics(mode):
+    return [f'{p}/depth/camera_info' for p in _prefixes(mode)]
+
+
+def points_topics(mode):
+    return [f'{p}/depth/color/points' for p in _prefixes(mode)]
+
+
+def bridge_arguments(mode, points=False):
+    """parameter_bridge args: Gazebo names. Remap to RealSense names via bridge_remappings."""
+    args = []
+    for p in _prefixes(mode):
+        args.append(f'/{p}/image@sensor_msgs/msg/Image[gz.msgs.Image')
+        args.append(f'/{p}/depth_image@sensor_msgs/msg/Image[gz.msgs.Image')
+        args.append(f'/{p}/camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo')
+        if points:
+            args.append(f'/{p}/points@sensor_msgs/msg/PointCloud2[gz.msgs.PointCloudPacked')
+    return args
+
+
+def bridge_remappings(mode, points=False):
+    """Same remaps as ur_gazebo/launch/ur.gazebo.launch.py (image_bridge + ros_gz_bridge.yaml)."""
+    maps = []
+    for p in _prefixes(mode):
+        maps.append((f'/{p}/image', f'/{p}/color/image_raw'))
+        maps.append((f'/{p}/depth_image', f'/{p}/depth/image_rect_raw'))
+        maps.append((f'/{p}/camera_info', f'/{p}/depth/camera_info'))
+        if points:
+            maps.append((f'/{p}/points', f'/{p}/depth/color/points'))
+    return maps
 
 
 def _check(mode):
@@ -52,7 +119,7 @@ def _check(mode):
 
 
 def add_cameras(urdf, mode):
-    """The URDF text with the cameras of `mode` added just before the closing robot tag."""
+    """The URDF text with the RGB-D cameras of `mode` added just before the closing robot tag."""
     _check(mode)
     specs = {'base': [_BASE], 'wrist': [_WRIST], 'both': [_BASE, _WRIST]}[mode]
     for spec in specs:

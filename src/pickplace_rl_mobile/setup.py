@@ -21,6 +21,7 @@ setup(
             'launch/display_mobile_ur3.launch.py',
             'launch/vla_phase1.launch.py',
             'launch/vla_full_pipeline.launch.py',
+            'launch/cloud_collision.launch.py',
         ]),
         ('share/' + package_name + '/urdf', [
             'urdf/mobile_ur3.urdf',
@@ -39,6 +40,7 @@ setup(
             'config/robot_view.rviz',
             'config/algo_hparams.yaml',
             'config/curriculum.yaml',
+            'config/get_planning_scene_mobile.yaml',
         ]),
     ],
     install_requires=['setuptools'],

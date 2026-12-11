@@ -110,6 +110,8 @@ def generate_launch_description():
                 {'use_sim_time': use_sim_time},
                 {'start_state': {'content': initial_positions_file_path}},
                 move_group_capabilities,
+                # live depth cloud to collision voxels: 5 cm cells, ray-traced so cleared space frees
+                {'octomap_resolution': 0.05},
             ],
         )
 

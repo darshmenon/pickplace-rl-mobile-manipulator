@@ -1,0 +1,80 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Global Options:
+    Fixed Frame: map
+    Frame Rate: 30
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+    - Class: rviz_default_plugins/Map
+      Name: SLAM map
+      Enabled: true
+      Topic: {Value: /map, Depth: 1, Durability Policy: Transient Local, Reliability Policy: Reliable}
+    - Class: rviz_default_plugins/Map
+      Name: Global costmap
+      Enabled: true
+      Alpha: 0.5
+      Color Scheme: costmap
+      Topic: {Value: /global_costmap/costmap, Depth: 1, Durability Policy: Transient Local, Reliability Policy: Reliable}
+    - Class: rviz_default_plugins/LaserScan
+      Name: Lidar scan
+      Enabled: true
+      Size (m): 0.04
+      Color: 255; 0; 0
+      Topic: {Value: /scan, Depth: 5, Reliability Policy: Best Effort}
+    - Class: rviz_default_plugins/Path
+      Name: Plan
+      Enabled: true
+      Color: 0; 200; 0
+      Topic: {Value: /plan, Depth: 5}
+    - Class: rviz_default_plugins/RobotModel
+      Name: Robot
+      Enabled: true
+      Description Topic: {Value: /robot_description, Depth: 1, Durability Policy: Transient Local, Reliability Policy: Reliable}
+    - Class: rviz_default_plugins/Image
+      Name: Base camera
+      Enabled: true
+      Topic: {Value: /base_cam/color/image_raw, Depth: 1, Reliability Policy: Best Effort}
+    - Class: rviz_default_plugins/Image
+      Name: Wrist camera
+      Enabled: true
+      Topic: {Value: /wrist_cam/color/image_raw, Depth: 1, Reliability Policy: Best Effort}
+    - Class: moveit_rviz_plugin/PlanningScene
+      Name: MoveIt scene
+      Enabled: true
+      Move Group Namespace: ""
+      Planning Scene Topic: /monitored_planning_scene
+      Scene Robot: {Show Scene Robot: false}
+      Scene Geometry: {Scene Alpha: 0.8, Show Scene Geometry: true}
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Depth cloud
+      Enabled: true
+      Size (m): 0.015
+      Style: Points
+      Color Transformer: AxisColor
+      Topic: {Value: /base_cam/depth/color/points, Depth: 1, Reliability Policy: Best Effort}
+    - Class: rviz_default_plugins/TF
+      Name: TF
+      Enabled: false
+      Show Names: false
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/SetInitialPose
+    - Class: rviz_default_plugins/SetGoal
+      Topic: {Value: /goal_pose}
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Name: Orbit
+      Target Frame: <Fixed Frame>
+      Focal Point: {X: 0.3, Y: 0.0, Z: 0.0}
+      Distance: 7.0
+      Pitch: 0.85
+      Yaw: 0.9
+      Near Clip Distance: 0.01
+      Invert Z Axis: false

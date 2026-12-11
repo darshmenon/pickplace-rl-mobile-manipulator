@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<robot name="mobile_ur3">
+<robot name="mobile_manipulator">
+    <!-- the diff-drive base moves in odom: MoveIt reads this pose from TF, so world objects added in
+         the odom frame stay put while the base drives -->
+    <virtual_joint name="odom_base" type="planar" parent_frame="odom" child_link="dummy_root"/>
     <group name="arm">
         <chain base_link="base_link" tip_link="tool0"/>
     </group>

@@ -1,11 +1,17 @@
+# Collision objects come from the base camera's depth cloud (live octomap), not from hand-placed
+# boxes. The octomap is built in the odom frame (planar virtual joint in mobile_ur3.srdf), so it
+# stays put while the diff-drive base moves. 5 cm cells are set in move_group.launch.py.
+# Caveat from UR3_ROS2_PICK_AND_PLACE: during an MTC pick, a live octomap around the grasped
+# object can make plan_execution flag the next trajectory invalid. If that shows up, set
+# `sensors: []` for the grasp.
 sensors:
   - default_sensor
 default_sensor:
-  filtered_cloud_topic: filtered_cloud
-  max_range: 1.5
-  max_update_rate: 1.0
+  sensor_plugin: occupancy_map_monitor/PointCloudOctomapUpdater
+  point_cloud_topic: /base_cam/depth/color/points
+  max_range: 2.0
+  max_update_rate: 5.0
+  point_subsample: 1
   padding_offset: 0.2
   padding_scale: 1.0
-  point_cloud_topic: /camera/depth/color/points
-  point_subsample: 1
-  sensor_plugin: occupancy_map_monitor/PointCloudOctomapUpdater
+  filtered_cloud_topic: filtered_cloud
