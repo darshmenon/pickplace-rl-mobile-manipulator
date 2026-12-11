@@ -121,6 +121,15 @@ def generate_launch_description():
         from pickplace_rl_mobile.pad_joints import fix_pad_joints
         raw_urdf = fix_pad_joints(raw_urdf, float(pad_angle))
 
+    # opt-in RGB cameras: ROBOT_CAMERAS=base, wrist or both (see robot_cameras.py)
+    camera_mode = os.environ.get('ROBOT_CAMERAS', '').strip()
+    camera_topics = []
+    if camera_mode:
+        from pickplace_rl_mobile.robot_cameras import add_cameras, camera_topics as topics_of
+        raw_urdf = add_cameras(raw_urdf, camera_mode)
+        camera_topics = [f'/{t}@sensor_msgs/msg/Image[gz.msgs.Image'
+                         for t in topics_of(camera_mode)]
+
     # Resolve package:// URIs to absolute paths for robot_state_publisher and Gazebo
     robot_description = resolve_package_uris(raw_urdf)
 
@@ -236,6 +245,7 @@ def generate_launch_description():
             # TF
             '/tf@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V',
             '/tf_static@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V',
+            *camera_topics,
             # World dynamic poses — all models including pickup_object
             '/world/pickplace_world/dynamic_pose/info@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V',
         ],
