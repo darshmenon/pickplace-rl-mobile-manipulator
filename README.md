@@ -33,8 +33,8 @@ python3 -m pickplace_rl_mobile.failure_benchmark --clone <policy.zip> --seeds 20
 Install steps are in [Quick start](#quick-start).
 
 <p align="center">
-  <img src="./images/mujoco_pick_place.gif" width="49%" alt="Whole-body controller pick and place in MuJoCo">
-  <img src="./images/gazebo_pickplace.gif" width="49%" alt="Recorded Gazebo run of the whole-body controller attempting the pick and place">
+  <a href="./images/mujoco_pick_place.gif"><img src="./images/mujoco_pick_place.gif" width="49%" alt="Whole-body controller pick and place in MuJoCo"></a>
+  <a href="./images/gazebo_pickplace.gif"><img src="./images/gazebo_pickplace.gif" width="49%" alt="Recorded Gazebo run of the whole-body controller attempting the pick and place"></a>
 </p>
 <p align="center"><b>MuJoCo</b> &nbsp;·&nbsp; <b>Gazebo</b></p>
 <p align="center"><sub>Left: whole-body controller in MuJoCo (cube-judged place on the platform). Right: a recorded Gazebo run of the same controller. Real-pose pick success in Gazebo is not yet demonstrated as a multi-seed rate, see <a href="#gazebo">Gazebo</a>.</sub></p>
@@ -51,7 +51,7 @@ Everything here is simulation. The learned policies were trained and scored in M
 | **MuJoCo results** | [WBC and imitation](#whole-body-controller-and-imitation) · [DAgger (soft)](#dagger-on-the-clone) · [Residual RL](#residual-rl-on-the-cloned-policy) · [Room and doorway](#room-and-doorway-carry-mujoco) |
 | **Gazebo** | [Gazebo](#gazebo) (WBC, cameras, cloud → collision) · [Nav2 and MoveIt (WIP)](#nav2-and-moveit-in-gazebo-wip) |
 | **How to run** | [Launch guide](#launch-guide) · [Checkpoints and monitoring](#checkpoints-and-monitoring) · [Troubleshooting](#troubleshooting-check-your-arm) |
-| **Reference** | [RL system](#rl-system) · [Architecture](#architecture) · [Concepts](#concepts) · [Maintainer](#maintainer) |
+| **Reference** | [RL system (earlier approach)](#rl-system-earlier-approach) · [Repository structure](#repository-structure) · [Additional docs](#additional-docs) · [Concepts](#concepts) · [Maintainer](#maintainer) |
 
 ---
 
@@ -59,12 +59,13 @@ Everything here is simulation. The learned policies were trained and scored in M
 
 | Part | State |
 |---|---|
-| **Cube judged task (default)** | The clone scores 512/600 over three 200-seed blocks (5000, 6000, 7000) and 178/200 on seeds 9000 to 9199. A longer BC fit then DAgger scores 188/200 on the same 9000 block (paired 21 to 11, McNemar p 0.11, not significant at 0.05). Earlier DAgger rounds on this task made the clone worse. [Cube-judged task](#cube-judged-task) |
+| **Cube judged task (default)** | The clone scores 512/600 over three 200-seed blocks (5000, 6000, 7000) and 178/200 on seeds 9000 to 9199. A longer BC fit then DAgger scores 188/200 on the same 9000 block (paired 21 to 11, McNemar p 0.11, not significant at 0.05). Earlier DAgger rounds on this task made the clone worse. [Cube-judged task](#cube-judged-task-default) |
 | **Imitation and DAgger (soft metric)** | Soft success only: clone 363/400 on seeds 8000 to 8399, 388/400 after DAgger (paired 36 to 11, McNemar p 0.0003). Not cube placement. [DAgger section](#dagger-on-the-clone) |
 | **Close weighted DAgger (soft metric)** | Soft success: one round with extra close weight: 200/200, 200/200 and 196/200 over three training seeds on seeds 9000 to 9199, against 197/200 for the DAgger policy. Failure-type gain, success counts tie. [docs/failure_benchmark_dag4_s0_9000.md](docs/failure_benchmark_dag4_s0_9000.md) |
-| **Domain randomisation** | The randomised MuJoCo reset overwrote the simulation state until it was fixed (commit "Fix the randomised reset overwriting the simulation state"). With the fix, on seeds 9000 to 9099 the WBC scores 64/100, the DAgger policy 25/100 and the close weighted one 19/100. The policies were never trained with randomisation, so their 0.97 to 1.0 scores above say nothing about wider cube starts or changed physics. [docs/domain_rand_wbc_9000.txt](docs/domain_rand_wbc_9000.txt) |
+| **Domain randomisation** | The randomised MuJoCo reset overwrote the simulation state until it was fixed (commit "Fix the randomised reset overwriting the simulation state"). With the fix, on seeds 9000 to 9099 the WBC scores 64/100, the DAgger policy 25/100 and the close weighted one 19/100. One DAgger round run under randomisation scored 7/100, worse than both. The policies were never trained with randomisation, so their 0.97 to 1.0 scores above say nothing about wider cube starts or changed physics. [docs/domain_rand_wbc_9000.txt](docs/domain_rand_wbc_9000.txt) |
 | **Room and doorway** | In MuJoCo the WBC picks the cube in a walled room and carries it out through the doorway and back, one seed each. Carrying a glass to the table does not work yet. [Room and Doorway Carry](#room-and-doorway-carry-mujoco) |
-| **Gazebo** | The WBC only. In six one-trial runs the cube ended flat on the platform in 6 of 6. No learned policy has been transferred. [Gazebo](#gazebo) |
+| **Arm mount height** | The WBC scores 20/20, 19/20 and 6/20 with the arm raised 0.1, 0.2 and 0.3 m on seeds 9000 to 9019 (97/100 at 0.2 m on 9000 to 9099). The policies were not run at these heights. [docs/arm_mount_height.md](docs/arm_mount_height.md) |
+| **Gazebo** | The WBC only. In six one-trial runs the cube ended flat on the platform in 6 of 6, and in one more run in the walled room world (`pickplace_world_room.world`) it did too. No learned policy has been transferred. [Gazebo](#gazebo) |
 | **TQC in Gazebo** | No result is shown: the one saved evaluation (785k steps) has success 0.0. |
 
 ---
@@ -178,118 +179,27 @@ python3 -m pickplace_rl_mobile.bc_finetune --demos demos/wbc_cube_v1.npz --bc-st
 python3 -m pickplace_rl_mobile.failure_benchmark --clone rl_models/mujoco_cube_v1/tqc_bc.zip --stats-demos demos/wbc_cube_v1.npz --seed-start 5000 --seeds 200
 ```
 
-### Soft-metric smoke (legacy)
+### More WBC results
 
-MuJoCo soft success only (seeds 100–119, 400-step limit). Not cube placement.
-
-| Controller | Success | Mean steps |
-|------------|---------|------------|
-| Whole-body controller | 20/20 | 117 |
-| Policy cloned from the WBC (BC only) | 19/20 | 133 |
-
-Demos for the soft path came from 192 noisy episodes (145 succeed, 23k transitions). The MuJoCo env resets to its initial state every episode.
-
-### Mobile pick task (level 1, not reached)
-
-`mobile_task --check level1` puts the platform, cube and bin at a distance D in front of the base and runs the whole-body controller from pick to bin, judged by the true cube pose (`in_bin`: flat on the bin floor, inside the walls). Each row is 20 episodes on seeds used once, with the pass rule (16 of 20 in the bin at D = 0) written and hashed before the run.
-
-| Run | Change | D = 0 | D = 0.5 | D = 1.0 | D = 1.5 |
-|---|---|---|---|---|---|
-| level 1 | none | 9 | 12 | 4 | 0 |
-| level 1b | release 5 mm above the floor instead of 17 mm | 14 | 13 | | |
-| level 1c | base yaw pull (default release height) | 12 | 10 | | |
-| level 1d | yaw pull, far cubes | | | 0 | 0 |
-| level 1e | base weight 0.5 | 11 | 12 | | |
-| level 1f | release 5 mm above the floor, yaw pull, base weight 0.5 together | 10 | 8 | | |
-| level 1g | yaw pull, far cubes, base to cube distance cap raised from 1.5 m to 3.0 m | | | 9 | 16 |
-| level 1h | level 1g plus release 5 mm above the floor | | | 9 | 11 |
-
-No run reached 16 of 20, so the level is not passed. The best D = 0 result is level 1b, 14 of 20 (seeds 200 to 219). Its low release together with the yaw pull and lower base weight (level 1f) was worse, 10 of 20, so the changes do not add up.
-
-`scripts/failure_sort.py` splits the misses into three groups:
-
-- **Never picked, stalled:** 3 to 10 of 20 at D up to 0.5, 2 to 3 of 20 on far cubes. Cause not found.
-- **Released, not flat:** 1 to 8 of 20 at D up to 0.5, 2 to 9 of 20 on far cubes. The cube leans on the bin wall (tilted 12 to 45 degrees in level 1g).
-- **Far cubes ended early (level 1d):** the environment's own 1.5 m cap on the base to cube distance ends the episode with reward -500. With the cap raised to 3.0 m (`--max-obj-dist`) 18 of 20 runs picked at both distances and none ended early (level 1g, seeds 9000 to 9019: 9 of 20 in the bin at D = 1.0, which missed the rule of 16, and 16 of 20 at D = 1.5). Adding the low release (level 1h, seeds 9100 to 9119) did not help: 9 of 20 and 11 of 20.
-
-The environment's success flag disagrees with the true-pose judge in about one run in ten, so the judge is the score. `scripts/failure_chart.py` draws the groups (`docs/level1_failures.png`). `scripts/results_table.py RUN_DIR ...` prints the in-bin, flag and picked counts per run straight from each `results.jsonl` and checks the rule file against its hash, and `scripts/rescore.py` re-scores one run against its rule. Simulation only; these are single-controller runs, not a success rate.
+The legacy soft-metric smoke (WBC 20/20, clone 19/20) and the mobile pick task, **level 1, not reached** (no run reached 16 of 20 in the bin; best at D = 0 is 14/20), are in [docs/experiments.md](docs/experiments.md#mobile-pick-task-level-1-not-reached).
 
 ---
 
 ## DAgger on the Clone
 
-These tables use the **legacy soft metric** (`--soft-success`): gripper near the off-platform target after a lift, not cube placement. Reproduce with `--soft-success` on `failure_benchmark` and matching soft-metric demos.
-
-One DAgger pass on the clone (3 rounds, 32 rollouts each on fresh seeds, WBC relabelling, BC learning rate 2e-4, `bc_finetune.py --dagger-seed-start --dagger-lr`) removes the lift failures. The clone's failures were almost all at the lift phase (13 of 16 and 14 of 15); the DAgger policy has none, but fails more often at descend.
-
-| Held-out seeds | Clone | DAgger round 2 | Lift failures |
-|---|---|---|---|
-| 5000 to 5199 | 184/200 | 194/200 | 13 to 0 |
-| 6000 to 6199 | 185/200 | 191/200 | 14 to 0 |
-| 7000 to 7199 | 183/200 | 192/200 | 15 to 0 |
-
-Overall success is within noise (sign test p about 0.05 and 0.29), since it breaks seeds the clone solved. Round 2 was picked after scoring two rounds on the first seed set; the second set was not used to choose. Rounds dip and recover (0.97, 0.67, 0.93 on 30 seeds), so every round is saved. Failure tables: `docs/failure_benchmark.md` and `docs/failure_benchmark_dagger.md` (seeds 5000 to 5199, clone and DAgger), `docs/failure_benchmark_fresh_clone_6000.md` and `docs/failure_benchmark_fresh_dagger_6000.md` (6000 to 6199). The sign test p values (about 0.05 and 0.29) are exact McNemar tests recomputed from the failed seed lists in those files (0.0525 and 0.2863). The weights are in `src/pickplace_rl_mobile/rl_models/mujoco_dag2/tqc_dagger_2.zip`.
-
-### Same runs judged on the cube
-
-The default-task runs were repeated with the arm held still for 15 steps after success. The cube then counted as placed if it had stopped, lay within 10 cm of the target horizontally and had moved at least 10 cm. The target has nothing under it, so each of these cubes ended on the floor and the landing position includes the fall.
-
-| Pooled over 600 seeds (5000, 6000 and 7000 sets) | Clone | DAgger round 2 |
-|---|---|---|
-| Success as counted above | 552 | 577 |
-| Cube placed by the rule in this paragraph | 520 | 520 |
-| Placed and within 3 cm | 476 | 273 |
-| Placed and within 2 cm | 419 | 119 |
-
-The DAgger gain does not appear when the cube is judged, and DAgger lands farther from the target (median of placed cubes about 3.0 cm against 1.2 cm). The rescoring script is not in the repository.
-
-### Fresh-seed check (7000 to 7199)
-
-Not used to pick round 2. MuJoCo only, simulation only, no hardware, and the policies have not been run in Gazebo. Both policies were scored with the same script on the same seeds:
-
-```bash
-cd src/pickplace_rl_mobile
-python3 -m pickplace_rl_mobile.failure_benchmark --soft-success --clone rl_models/mujoco_ft_v3/tqc_bc.zip --seed-start 7000 --seeds 200
-python3 -m pickplace_rl_mobile.failure_benchmark --soft-success --clone rl_models/mujoco_dag2/tqc_dagger_2.zip --seed-start 7000 --seeds 200
-```
-
-| | Clone (`mujoco_ft_v3/tqc_bc.zip`) | DAgger round 2 (`mujoco_dag2/tqc_dagger_2.zip`) |
-|---|---|---|
-| Success | 183/200 (0.915) | 192/200 (0.960) |
-| Mean steps on success | 124 | 115 |
-| Failures by furthest phase | 15 lift, 2 descend | 8 descend |
-| Failed seeds | 7008, 7013, 7014, 7041, 7048, 7067, 7076, 7086, 7092, 7109, 7115, 7126, 7165, 7177, 7185, 7194, 7199 | 7008, 7023, 7025, 7061, 7064, 7092, 7123, 7180 |
-
-Paired by seed, 15 seeds fail only for the clone, 6 only for DAgger, 2 for both and 177 for neither. McNemar exact test p = 0.078, Fisher exact test (unpaired) p = 0.097, so the gain on this set is not significant at 0.05. The lift failures going from 15 to 0 is the clearer effect, and DAgger trades them for descend failures. Per-run tables: `docs/failure_benchmark_fresh_clone_7000.md` and `docs/failure_benchmark_fresh_dagger_7000.md`. Training seeds were not varied, so this measures one trained policy per method on many evaluation seeds. The MuJoCo env used for the clone, DAgger and these evaluations runs with domain randomisation off and curriculum stage 0: the only variation between seeds is the cube start, 0.6 m +/- 3 cm in x and +/- 3 cm in y, so these scores say nothing about robustness to randomised size, friction, mass or noise. A headless check (`scripts/headless_check.py`, seeds 4000 to 4009) found that these runs' randomiser draws for friction, mass and gravity never reached the MuJoCo model, only the cube position varied. That is fixed (`pickplace_env_mujoco.py`, tests in `test_randomiser_physics.py`); a second check on seeds 4010 to 4019 shows body mass, friction and gravity changing across resets. The clone, DAgger and these evaluations were run before the fix, with the randomiser off. All 8 DAgger round 2 failures on 7000 to 7199 start the cube in the far corner of that range (x at least 0.612, |y| at least 0.018), and the same corner holds 5 of 6 and 7 of 9 failures on the other two sets (`scripts/seed_region_check.py`).
-
-### Larger check on 400 seeds (8000 to 8399)
-
-A second, larger comparison on 400 fresh seeds (8000 to 8399, seeds chosen and the test fixed in [docs/results/dag8000/RULE.md](docs/results/dag8000/RULE.md) before the run, not used for any choice): the clone succeeded on 363 of 400 (0.9075, 95 percent interval 0.875 to 0.932) and DAgger round 2 on 388 of 400 (0.970, 0.948 to 0.983). Paired by seed, 36 seeds fail only for the clone, 11 only for DAgger, 352 for both succeed and 1 fails for both; McNemar exact test p = 0.0003, below the 0.05 fixed in advance, so on this set DAgger is better. Same method as above (default task, the environment success flag, max 400 steps, deterministic policy), so it is the arm-only task scored by the environment flag and not a true-pose judgement; still one training seed and one trained policy per arm. Per-seed CSVs are next to the rule; per-run tables: `docs/failure_benchmark_fresh_clone_8000.md` and `docs/failure_benchmark_fresh_dagger_8000.md`.
+On the legacy soft metric, one DAgger pass removes the clone's lift failures (13, 14 and 15 of 200 to 0 on seeds 5000 to 7199), but overall success stays within noise. Judged on the true cube pose the gain disappears, and DAgger lands farther from the target. On 400 fresh seeds (8000 to 8399, test fixed before the run) the clone scored 363/400 and DAgger 388/400 (McNemar p 0.0003). All tables, the cube-judged rerun and the fresh-seed checks: [docs/experiments.md](docs/experiments.md#dagger-on-the-clone).
 
 ---
 
 ## Residual RL on the Cloned Policy
 
-Plain, BC-anchored and uncapped residual online fine-tuning collapsed the policy in every run:
-
-| Fine-tuning run | Eval success |
-|-----------------|--------------|
-| Plain online TQC | 0.88 to 0.00 within a few thousand steps |
-| Residual, scale 0.1, actor accidentally unfrozen | 0.12 at 5k steps, 0.00 after |
-| Residual, scale 0.1, actor frozen for 50k steps | 1.00 while frozen, 0.00 within 5k steps of unfreezing |
-| Residual, scale 0.02, penalty 5.0, frozen for 30k | 1.00 while frozen, then noisy (0.00 to 1.00) |
-| Same, frozen for 60k | 0.87 while frozen, 0.00 right after unfreezing, 0.44 held-out at 100k |
-| Same, frozen for 30k, actor lr 1e-5, one actor step per 4 | 0.90 right after unfreezing, then 0.07 to 0.83, 0.48 held-out at 100k |
-
-Some snapshots scored above the clone on the same 50 held-out seeds (1.00 against 0.92 for a 75k-step snapshot of one run and a 40k-step snapshot of another), and others below it (final models of two later runs: 0.44 and 0.48). The higher ones were picked after scoring several snapshots on those seeds, so a gain over the clone is not established. The clone stays the best policy and the residual is reported as a negative result.
-
-What the runs show: a longer critic warm-up made the collapse worse, and a slower actor only delayed it. Selecting checkpoints on a few evaluation seeds is misleading, so use at least 50 held-out seeds (`--seed-start`). Ideas not yet tried are a conservative critic and a pull of the residual toward zero.
+A residual TQC policy on top of the clone collapsed after its actor was unfrozen. Some snapshots scored above the clone on 50 held-out seeds, but those were picked after scoring several snapshots on the same seeds, so a gain over the clone is not established. The clone stays the best policy and the residual is a negative result. Tables and runs: [docs/experiments.md](docs/experiments.md#residual-rl-on-the-cloned-policy).
 
 ---
 
 ## Room and Doorway Carry (MuJoCo)
 
-![Cube carried out through the doorway and back](docs/room_doorway.gif)
+[![Cube carried out through the doorway and back](docs/room_doorway.gif)](docs/room_doorway.gif)
 
 <p align="center"><sub>Doorway stage: pick the cube, drive out through the 0.8 m doorway, come back, then place. Wide-angle MuJoCo recording with arm meshes on.</sub></p>
 
@@ -301,7 +211,7 @@ What the runs show: a longer critic warm-up made the collapse worse, and a slowe
 | Pick, drive out through the doorway, come back, then place | passes, no wall contact |
 | Fetch a glass from a counter outside the doorway and stand it on the low table | **not yet** (tips on place) |
 
-<img src="docs/room_task_flow.svg" alt="Room carry flow: drive to the counter, pick, tuck, carry through the doorway, dock, reach, release" width="100%">
+<a href="docs/room_task_flow.svg"><img src="docs/room_task_flow.svg" alt="Room carry flow: drive to the counter, pick, tuck, carry through the doorway, dock, reach, release" width="100%"></a>
 
 1. **Drive and pick.** The base turns toward the counter, drives to within 5 cm of the park pose, and the whole-body controller picks the glass.
 2. **Tuck and carry.** The arm pulls the glass in to 0.24 m from the base, and the base follows waypoints out through the doorway and back inside. On the seeds tried, tilt stays about 7 to 10 degrees on the way.
@@ -378,38 +288,9 @@ Details and caveats: [Gazebo](#gazebo).
 ros2 launch pickplace_rl_mobile display_launch.py
 ```
 
-### Gazebo TQC training (not a working result)
+### Not working or not finished
 
-```bash
-bash src/pickplace_rl_mobile/launch/run_rl_training.sh --resume-best --headless
-```
-
-| Flag | Effect |
-|------|--------|
-| `--resume-best` / `--resume-latest` / `--fresh` / `<checkpoint.zip>` | Which weights to start from |
-| `--headless` | No Gazebo GUI (omit if `DISPLAY` works and you want to watch) |
-| `--curriculum-stage N --timesteps N` | Train a specific curriculum stage |
-| `--fast` | Sparser eval/checkpoint, 1 gradient step, for quick iteration |
-
-Flags combine freely, e.g. `--resume-best --fast --headless`. Full list: `run_rl_training.sh --help`.
-
-Trainer only (Gazebo already running in another terminal):
-
-```bash
-ros2 launch pickplace_rl_mobile rl_train.launch.py
-ros2 launch pickplace_rl_mobile rl_train.launch.py load_model:=./rl_models/best_model/best_model.zip   # resume
-```
-
-### Full system and VLA (scaffolds)
-
-```bash
-ros2 launch pickplace_rl_mobile full_system.launch.py                       # broader inference/demo stack
-ros2 launch pickplace_rl_mobile full_system.launch.py use_nav2:=true        # with Nav2 (draft)
-
-# Gazebo TQC best_model.zip scores success 0.0; do not use it as a demo.
-# MuJoCo clones are not transferred here yet.
-ros2 launch pickplace_rl_mobile vla_full_pipeline.launch.py                 # VLA scaffold, no measured demo
-```
+Gazebo TQC training (the saved model scores success 0.0) and the full-system and VLA launch files (scaffolds) are documented in [docs/launch_extras.md](docs/launch_extras.md). Neither is a demo.
 
 ---
 
@@ -450,13 +331,13 @@ This has not been run against this repository's Gazebo launch. A report with no 
 
 Work in progress. Nav2 (with slam_toolbox) drives the base, MoveIt's `move_group` runs next to it and builds collision geometry from the base camera's depth cloud, and the whole-body controller does the pick. They run together in one Gazebo scene and are viewed in one RViz, but they are not yet one task: MoveIt plans nothing here, and Nav2 does not hand over to the pick.
 
-<p align="center"><img src="docs/nav_moveit_rviz_full.jpg" width="100%" alt="Full RViz window: base and wrist camera panels, the displays list, and the 3D arena view with costmap, lidar and octomap"></p>
+<p align="center"><a href="docs/nav_moveit_rviz_full.jpg"><img src="docs/nav_moveit_rviz_full.jpg" width="100%" alt="Full RViz window: base and wrist camera panels, the displays list, and the 3D arena view with costmap, lidar and octomap"></a></p>
 <p align="center"><sub><b>The whole RViz window (<code>config/nav_map.rviz</code>).</b> Left: base and wrist camera feeds and the display list (SLAM map, global costmap, lidar, plan, robot, both cameras, MoveIt scene, depth cloud). Right: the arena in an orbit view you can rotate. Frame from the run in the table below, after the Nav2 drive-out. The two close-ups that follow are crops of this run.</sub></p>
 
-<p align="center"><img src="docs/nav_moveit_pick.jpg" width="100%" alt="RViz during the pick: base and wrist cameras on the left, the arena with costmap on the right"></p>
+<p align="center"><a href="docs/nav_moveit_pick.jpg"><img src="docs/nav_moveit_pick.jpg" width="100%" alt="RViz during the pick: base and wrist cameras on the left, the arena with costmap on the right"></a></p>
 <p align="center"><sub><b>During the pick.</b> Left: the base camera sees the platform and the arm, and the wrist camera has the red cube between the fingers. Right: the robot at the platform in the arena, with the SLAM map, lidar scan and the inflated costmap around the bin. Crop of one RViz frame, from the run in the table below.</sub></p>
 
-<p align="center"><img src="docs/nav_moveit_driveout.jpg" width="100%" alt="RViz after the Nav2 drive-out: the base near the far wall, with the octomap blocks on the wall and the bin"></p>
+<p align="center"><a href="docs/nav_moveit_driveout.jpg"><img src="docs/nav_moveit_driveout.jpg" width="100%" alt="RViz after the Nav2 drive-out: the base near the far wall, with the octomap blocks on the wall and the bin"></a></p>
 <p align="center"><sub><b>After the pick, a Nav2 goal has driven the base toward the far wall.</b> The coloured blocks (coloured by height) are MoveIt's octomap built from the base camera's depth cloud: the wall at the top right and the bin where the cube was placed. Same run, later frame.</sub></p>
 
 | Part | What was checked | Not yet |
@@ -491,111 +372,60 @@ ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose \
 
 ---
 
-## RL System
+## RL System (earlier approach)
 
-### Algorithm: TQC (Truncated Quantile Critics)
-
-Upgraded from SAC (best reward −328). TQC spreads the return estimate over several quantile networks and drops the top quantiles before Bellman updates, which suppresses Q-value overestimation and stabilises grasping.
-
-The table gives what a new `train_rl.py` run uses (`config/algo_hparams.yaml`). Two other sets exist:
-
-- The saved Gazebo checkpoints, including `rl_models/best_model/best_model.zip`, were saved with `batch_size` 512 and `buffer_size` 500,000 (same network and `gradient_steps`). Resuming one keeps those two.
-- The MuJoCo results above (cloned policy, DAgger, residual RL) do not use this table: `bc_finetune.py` and `residual_finetune.py` use `[256, 256]` networks, `batch_size` 256 and 1 gradient step.
-
-| Hyperparameter | Value | Why |
-|---------------|-------|-----|
-| Policy network | `[512, 512, 512]` | Deeper than the default for the 46-dim → 9-dim mapping |
-| `gradient_steps` | 4 | Higher sample efficiency |
-| `buffer_size` | 1,000,000 | Off-policy replay buffer |
-| `batch_size` | 1024 | Stable gradients |
-| `gamma` | 0.99 | Long-horizon discounting for the multi-phase task |
-| `learning_starts` | 1,000 | Random exploration before the first update |
-| `VecNormalize` | `clip_obs=10` | Online obs normalisation; the eval env uses frozen stats |
-| `top_quantiles_to_drop` | 2 | Conservative Q-targets |
-
-### Observation Space — 46 dimensions
-
-| Field | Dim | Notes |
-|-------|-----|-------|
-| `joint_positions` | 6 | UR3 arm angles (rad) |
-| `joint_velocities` | 6 | UR3 arm speeds (rad/s) |
-| `finger_position` | 1 | 0 = open, ~0.8 = fully closed |
-| `ee_pos` | 3 | EE XYZ in **world frame** via DH FK |
-| `obj_pos` | 3 | Object XYZ from the Gazebo dynamic_pose bridge |
-| `ee_to_obj` | 3 | Tracking vector from EE to object |
-| `ee_to_target` | 3 | Vector from EE to placement target |
-| `obj_to_target` | 3 | Vector from object to placement target |
-| `obj_in_base` | 3 | Object position in the base frame |
-| `gripper_error` | 1 | Error to the desired open/closed state |
-| `object_grasped` | 1 | Binary, set by grasp verification |
-| `current_phase` | 1 | Integer phase (1–5) |
-| `base_pose` | 3 | Base x, y, heading θ from odometry |
-| `prev_action` | 9 | Previous action, for temporal context |
-
-All quantities share the **world frame**, so there are no mixed-frame distance bugs.
-
-### Action Space — 9 dimensions (continuous, clipped to [−1, 1])
-
-| Field | Dim | Notes |
-|-------|-----|-------|
-| `joint_deltas` | 6 | Position delta per arm joint, max ±0.25 rad/step, P-controlled to velocity |
-| `gripper` | 1 | >0 closes at 0.5 rad/s, <0 opens |
-| `base_linear` | 1 | Forward speed (×0.5 m/s), **zeroed in phases 1–3** |
-| `base_angular` | 1 | Turn speed (×1.0 rad/s), **zeroed in phases 1–3** |
-
-Position-delta control (not raw velocity) gives a stable zero-action baseline: the arm holds still when the policy outputs 0.
-
-### 5-Phase Curriculum
-
-| Phase | Goal | Reward signal | Transition |
-|-------|------|---------------|------------|
-| **1** | Lower EE to grasp height and close XY to the object | `Δdist × 100` approach / `× 300` retreat | `dist_z < 4 cm AND dist_xy < 6 cm` |
-| **2** | Reach the object and close the gripper | `Δdist × 80 / × 320` + proximity/touch bonuses | Gripper > 0.7 AND dist < 4 cm |
-| **3** | Lift the object to 25 cm | `Δheight × 100 / × 200` | EE height within 5 cm of 25 cm |
-| **4** | Transport to the drop zone | `Δdist × 50` base + arm | EE within 15 cm of target XY |
-| **5** | Lower and release | `Δdist × 50` | EE within 8 cm, gripper open |
-
-**Milestone bonuses:** +100 (phases 1, 3, 4, 5), +1000 (grasp success at phase 2).
-
-`CurriculumCallback` in `train_rl.py` drives stage transitions from `config/curriculum.yaml`. The default advances or reverts on fixed eval-reward thresholds. `--adaptive-curriculum` advances once eval reward plateaus (rolling improvement below `epsilon` over `window` evals), gated by a `floor_ratio` safety floor.
-
-The per-step reward is potential-based shaping plus proximity/alignment bonuses and safety terminations (out-of-bounds, EE underground, runaway joint velocity). Full breakdown: **[CONCEPTS.md §4](./CONCEPTS.md#4-potential-based-reward-shaping)**, with constants in `pickplace_env.py::compute_reward()`.
-
-### Hyperparameter Tuning
-
-Per-algorithm hyperparameters live in `config/algo_hparams.yaml`, loaded by `agent_factory.hparams_for()`. Edit it to sweep values without touching `train_rl.py`; missing keys fall back to `agent_factory._DEFAULT_HPARAMS`. For automated search, `optimize_rl.py` runs an Optuna study with a median pruner:
-
-```bash
-ros2 run pickplace_rl_mobile optimize_rl --n-trials 20 --timesteps-per-trial 30000 \
-  --algo tqc --curriculum-stage 1 --storage sqlite:///rl_models/optuna/study.db
-```
-
-A short trial can't reach the full 5-phase task, so treat the winning config (`rl_models/optuna/<study-name>_best_hparams.yaml`) as a starting point and verify it with a full `train_rl.py` run. `--storage` makes the study resumable.
+The first approach trained TQC policies from scratch (9-D action, 46-D observation, a 5-phase curriculum, scripted pre-grasp) and is kept for reference. The headline results above come from the classical controller and the policies cloned from it. The one TQC model trained in Gazebo scores success 0.0, so it is not a result. Algorithm, observation and action spaces, curriculum, tuning and the episode flow: [docs/rl_system.md](docs/rl_system.md).
 
 ---
 
-## Architecture
+## Not done yet
+
+- Carrying a glass to the table in the room (0 of 10 seeds, it rotates in the gripper).
+- Any learned policy in Gazebo, and anything on real hardware.
+- Navigate-then-pick as one run (the first gate failed at the navigate step), and MoveIt planning a motion.
+- Mobile pick level 1 (best 14 of 20 against a pass mark of 16).
+- Policies robust to randomised starts and physics (the best scores 25/100 against 64/100 for the controller).
+
+---
+
+## Repository Structure
 
 ```
-Episode reset()
-    ├── Randomise object XY ±4 cm (domain randomisation)
-    ├── Scripted pre-grasp (P-controller, up to 300 steps):
-    │       · Turn base to face the object
-    │       · Drive forward only while chassis_x ≤ 0.16 m
-    │         (keeps the 6 cm front caster clear of the bin back wall at x≈0.40 m)
-    │       · Extend arm: pan=0, shoulder=-1.7, elbow=2.0, wrist_1=-1.0
-    │       · Break when EE is within 30 cm XY of the object
-    └── Hand off to RL at phase 1
-
-RL step()  (~40 Hz)
-    ├── Spin ROS node (joint_states, odom, dynamic_pose)
-    ├── Compute DH FK → EE world position
-    ├── Execute action (position-delta arm + gripper + base)
-    ├── Compute phase reward + check transitions
-    └── Return (obs, reward, terminated, truncated)
+pickplace-rl-mobile/
+├── src/pickplace_rl_mobile/          # the ROS 2 package
+│   ├── pickplace_rl_mobile/          # Python modules
+│   │   ├── wbc_baseline.py, wbc_node.py          # whole-body controller (MuJoCo, Gazebo)
+│   │   ├── pickplace_env_mujoco.py, ..._base.py # the MuJoCo environment
+│   │   ├── room_task.py                          # room, doorway and glass stages
+│   │   ├── bc_finetune.py, failure_benchmark.py  # clone, DAgger, scoring
+│   │   ├── mobile_task.py, robot_cameras.py      # far cubes, RGB-D cameras
+│   │   └── mujoco_assets/                        # UR3 and Robotiq models and meshes
+│   ├── launch/  worlds/  urdf/  config/          # Gazebo, Nav2, MoveIt
+│   ├── test/                                     # unit tests (run in CI)
+│   └── rl_models/                                # checkpoints (not all tracked)
+├── src/                              # supporting ROS packages (moveit_config, ur_description, ur_gazebo, ...)
+├── scripts/                          # claimcheck.py, results_table.py, failure_sort.py, ...
+├── docs/                             # write-ups, benchmark tables, results/ with fixed pass rules
+├── images/                           # README images and GIFs
+└── CONCEPTS.md                       # background on TQC, shaping, kinematics
 ```
 
-**FK pipeline:** UR3 DH parameters give the EE analytically. A 180° yaw on `base_link_inertia` flips the FK output (x→−x, y→−y) before the arm mount offset is added, giving the EE in the chassis frame, then the world frame via odometry.
+---
+
+## Additional Docs
+
+| Doc | Contents |
+|---|---|
+| [experiments.md](docs/experiments.md) | DAgger tables, residual RL runs, the soft-metric smoke and the level 1 mobile pick table |
+| [arm_mount_height.md](docs/arm_mount_height.md) | WBC success with the arm raised 0.1, 0.2 and 0.3 m |
+| [rl_compare.md](docs/rl_compare.md) | From-scratch PPO and TQC against the clone and DAgger |
+| [failure_benchmark.md](docs/failure_benchmark.md) | Where the clone fails; the other `failure_benchmark_*.md` files are one per scored run |
+| [base_offset_sweep.md](docs/base_offset_sweep.md), [param_sensitivity.md](docs/param_sensitivity.md) | How far off the base can stop, and which controller settings matter |
+| [gazebo_drive_traction.md](docs/gazebo_drive_traction.md) | Driving the base in Gazebo without breaking the grasp |
+| [rl_system.md](docs/rl_system.md) | The earlier TQC-from-scratch approach |
+| [launch_extras.md](docs/launch_extras.md) | Gazebo TQC training and the VLA launches (not working demos) |
+| [robot_architecture.md](docs/robot_architecture.md), [system_architecture_and_improvements.md](docs/system_architecture_and_improvements.md), [vla_concepts.md](docs/vla_concepts.md) | Robot and system descriptions (older notes) |
+| [results/](docs/results/) | Result files and the pass rules fixed (and hashed) before the runs they judge |
 
 ---
 

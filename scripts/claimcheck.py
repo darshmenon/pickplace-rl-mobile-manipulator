@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check numbers in the README against the result files they came from. Offline, stdlib only.
 
-    claimcheck.py [--readme README.md] [--runs RUNS_DIR] [--dag DIR]
+    claimcheck.py [--readme README.md] [--also FILE ...] [--runs RUNS_DIR] [--dag DIR]
 
 One line per claim: OK, MISMATCH or NOT CHECKABLE (the data is not there). Exit 1 on any MISMATCH,
 0 otherwise, so CI can run it. Two checks:
@@ -111,11 +111,16 @@ def check_dagger(readme, dag_dir):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--readme', default=os.path.join(_HERE, '..', 'README.md'))
+    ap.add_argument('--also', nargs='*', default=[os.path.join(_HERE, '..', 'docs', 'experiments.md')],
+                    help='more files whose text is checked too (the sections moved out of the README)')
     ap.add_argument('--runs')
     ap.add_argument('--dag', default=os.path.join(_HERE, '..', 'docs', 'results', 'dag8000'))
     args = ap.parse_args(argv)
     try:
         readme = open(args.readme).read()
+        for extra in args.also:
+            if os.path.exists(extra):
+                readme += '\n' + open(extra).read()
     except OSError as e:
         print(f'cannot read the README: {e}', file=sys.stderr)
         return 2
