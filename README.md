@@ -1,4 +1,8 @@
-# ARES: Autonomous Robotic End-to-End System — UR3 Mobile Pick & Place via RL
+<div align="center">
+
+# ARES: UR3 Mobile Pick & Place
+
+### WBC · Imitation · DAgger · TQC · MuJoCo · Gazebo
 
 [![ROS2 Humble](https://img.shields.io/badge/ROS2-Humble-blue)](https://docs.ros.org/en/humble/)
 [![Gazebo Harmonic](https://img.shields.io/badge/Gazebo-Harmonic-orange)](https://gazebosim.org/)
@@ -7,9 +11,26 @@
 [![SB3-Contrib TQC](https://img.shields.io/badge/SB3--Contrib-TQC-purple)](https://github.com/Stable-Baselines-Team/stable-baselines3-contrib)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-> **Platform:** ROS2 Humble · Gazebo Harmonic · MuJoCo · Ubuntu 22.04 · CUDA
+</div>
 
-A mobile manipulator that learns pick-and-place with **RL + a scripted pre-grasp routine**, plus a classical **whole-body controller (WBC)** that serves as a baseline and as a demonstrator for imitation. A differential-drive base carries a 6-DOF UR3 arm with a Robotiq 2F-85 gripper. **TQC** (Truncated Quantile Critics) is trained with dense reward shaping through a Gazebo/ROS2 training path (`train_rl.py`), but the one evaluation saved with that run (`rl_models/evaluations.npz`, 785k steps) has mean reward -2391 and success 0.0, so no Gazebo-trained result is shown here. The same robot runs in MuJoCo, where the TQC clone and the DAgger policy are trained and evaluated (behaviour cloning, DAgger and residual RL, simulation only); a Gazebo transfer of those policies has not been shown.
+---
+
+**A UR3 arm on a differential-drive base that picks a cube and places it, driven by a classical whole-body controller or by policies cloned from it.** One robot, one task, two simulators. You choose the parts:
+
+| | Options |
+|---|---|
+| Controller | whole-body controller (WBC), TQC policy cloned from the WBC, the same policy after DAgger rounds |
+| Simulator | MuJoCo (cloning, DAgger, scoring), Gazebo Harmonic (the WBC) |
+| Task rule | default (gripper position after a lift) or `--cube-success` (the resting cube is judged, target on the platform) |
+| Base in Gazebo | arm only, or `drive:=true` to drive up to the cube first |
+| Cameras in Gazebo | none by default, or `ROBOT_CAMERAS=base`, `wrist` or `both` |
+
+```bash
+ros2 launch pickplace_rl_mobile wbc_pickplace.launch.py drive:=true        # Gazebo, classical controller
+python3 -m pickplace_rl_mobile.failure_benchmark --clone <policy.zip> --seeds 200   # MuJoCo, score a policy (from src/pickplace_rl_mobile)
+```
+
+Install steps are in [Quick start](#quick-start).
 
 <p align="center">
   <img src="./images/mujoco_pick_place.gif" width="49%" alt="Whole-body controller pick and place in MuJoCo">
@@ -17,6 +38,42 @@ A mobile manipulator that learns pick-and-place with **RL + a scripted pre-grasp
 </p>
 <p align="center"><b>MuJoCo</b> &nbsp;·&nbsp; <b>Gazebo</b></p>
 <p align="center"><sub>Left: whole-body controller in MuJoCo (20/20 on seeds 100 to 119, success judged on gripper position after a lift, not on where the cube ends up). Right: a recorded Gazebo run of the same controller. Real-pose pick success in Gazebo is not yet demonstrated, see <a href="#gazebo">Gazebo</a>.</sub></p>
+
+Everything here is simulation. The learned policies were trained and scored in MuJoCo only, and nothing has run on real hardware. Every number below names its seeds and its file, and the failures stay in the write-up.
+
+---
+
+## What Works
+
+| Part | State |
+|---|---|
+| **Imitation and DAgger** | A policy cloned from the WBC scores 363/400 on seeds 8000 to 8399, and 388/400 after DAgger (paired split 36 to 11, McNemar p 0.0003). [DAgger section](#dagger-on-the-clone) |
+| **Close weighted DAgger** | One round with extra weight on the close label: 200/200, 200/200 and 196/200 over three training seeds on seeds 9000 to 9199, against 197/200 for the DAgger policy. The gain is the failure type: no descend stall in 600 episodes, against 3 of 200 here. The success counts tie. [docs/failure_benchmark_dag4_s0_9000.md](docs/failure_benchmark_dag4_s0_9000.md) |
+| **Cube judged task** | The clone scores 512/600 over three 200-seed blocks (5000, 6000, 7000) and 178/200 on seeds 9000 to 9199. The default task policies score 0/200 on it, a task mismatch. DAgger rounds on this task made the clone worse, 0.65 against 0.89, with plain and close weighted loss alike. [Cube-judged task](#cube-judged-task) |
+| **Domain randomisation** | The randomised MuJoCo reset overwrote the simulation state until it was fixed (commit "Fix the randomised reset overwriting the simulation state"). With the fix, on seeds 9000 to 9099 the WBC scores 64/100, the DAgger policy 25/100 and the close weighted one 19/100. The policies were never trained with randomisation, so their 0.97 to 1.0 scores above say nothing about wider cube starts or changed physics. [docs/domain_rand_wbc_9000.txt](docs/domain_rand_wbc_9000.txt) |
+| **Gazebo** | The WBC only. In six one-trial runs the cube ended flat on the platform in 6 of 6. No learned policy has been transferred. [Gazebo](#gazebo) |
+| **TQC in Gazebo** | No result is shown: the one saved evaluation (785k steps) has success 0.0. |
+
+---
+
+## How It Fits Together
+
+```mermaid
+flowchart LR
+    WBC["Whole-body controller<br/>classical baseline"] -- "demos and relabels" --> CLONE["TQC clone<br/>behaviour cloning"]
+    CLONE --> DAG["DAgger rounds"]
+    CLONE --> MJ["MuJoCo<br/>training and scoring"]
+    DAG --> MJ
+    WBC --> GZ["Gazebo Harmonic<br/>UR3 on a diff-drive base"]
+    MJ -. "not transferred yet" .-> GZ
+    GZ --> CAM["Optional base and wrist cameras"]
+```
+
+---
+
+## Overview
+
+A mobile manipulator that learns pick-and-place with **RL + a scripted pre-grasp routine**, plus a classical **whole-body controller (WBC)** that serves as a baseline and as a demonstrator for imitation. A differential-drive base carries a 6-DOF UR3 arm with a Robotiq 2F-85 gripper. **TQC** (Truncated Quantile Critics) is trained with dense reward shaping through a Gazebo/ROS2 training path (`train_rl.py`), but the one evaluation saved with that run (`rl_models/evaluations.npz`, 785k steps) has mean reward -2391 and success 0.0, so no Gazebo-trained result is shown here. The same robot runs in MuJoCo, where the TQC clone and the DAgger policy are trained and evaluated (behaviour cloning, DAgger and residual RL, simulation only); a Gazebo transfer of those policies has not been shown.
 
 **Contents:** [Highlights](#highlights) · [Quick start](#quick-start) · [WBC and imitation](#whole-body-controller-and-imitation) · [Residual RL](#residual-rl-on-the-cloned-policy) · [Gazebo](#gazebo) · [RL system](#rl-system) · [Architecture](#architecture) · [Launch guide](#launch-guide) · [Training](#training)
 
@@ -215,6 +272,7 @@ What the runs show: a longer critic warm-up made the collapse worse, and a slowe
 - **Arm-only by default.** The stock wheels give no traction on this 63 kg robot (odometry drifts while the base stays put), so the node reaches with the arm alone (`fixed_base`) and the launch moves the cube to x = 0.5, inside arm reach.
 - **`drive:=true` drives up to the cube first, then picks.** Traction and grasping conflict under Featherstone: 0.5 kg wheels grasp but cannot drive, 15 kg wheels drive but the grasp fails, and wheel friction of 300 does not help. So the base is pushed by Gazebo's velocity-control plugin (`mobile_ur3_vel.urdf`) and stops within 2 mm of the pick spot, checked against the real base and cube poses. Details: [docs/gazebo_drive_traction.md](docs/gazebo_drive_traction.md).
 - **Gazebo pick status.** Simulation only. In six one-trial runs (release3 runs, default pads, judged by the true cube pose, cube starting at x = 0.6, target (0.5, 0.14)), the cube ended flat on the platform in 6 of 6 and the controller confirmed the place in 5 of 6; the sixth ended flat but was not confirmed. Horizontal distance from the target was 2.3 to 4.3 cm in the five confirmed runs and 8.2 cm in the unconfirmed one. This is six runs, not a success rate, and the fixed-pad variant has not been re-run. Finger pad friction (mu 2.0) set in the URDFs once never reached the simulator because the converted SDF had an empty friction block; it is now set on the finger links and checked in the converted SDF (`test/test_urdf_friction.py`). Earlier reach runs with the cube moved to x = 0.40 and 0.45 were invalid, because the platform edge is at x = 0.41 and the cube ended on the floor.
+- **Cameras (opt-in).** `ROBOT_CAMERAS=base`, `wrist` or `both` adds RGB cameras to the robot and bridges `/base_cam/image_raw` and `/wrist_cam/image_raw` (`robot_cameras.py`, 320x240 at 10 Hz). The default launch has none, so training renders nothing extra. Checked offline only (tests and a URDF to SDF conversion); the view direction and whether the gripper pads block the wrist camera have not been checked in a running Gazebo.
 - **Recording.** A scene-only view is in `config/gui_clean.config` (`gz sim -g --gui-config`), and a side camera for verification is bridged as `/verify_cam`.
 
 ---
