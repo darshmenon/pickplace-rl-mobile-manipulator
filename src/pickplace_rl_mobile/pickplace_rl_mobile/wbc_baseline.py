@@ -80,6 +80,7 @@ class WholeBodyController:
         self.yaw_pull = float(yaw_pull)
         self.use_external = use_external
         self.descend_tol = descend_tol  # xy error that releases the final descent
+        self.grasp_z_offset = _GRASP_Z_OFFSET  # the glass stage grips higher
         self.grasp_tol = grasp_tol  # pinch-to-cube distance at which the gripper closes
         self.grav_ff = grav_ff  # 0 on a real/Gazebo arm whose controller holds its own gravity
         self.model, self.data = env.model, env.data
@@ -190,7 +191,7 @@ class WholeBodyController:
         if phase in (1, 2):
             axis_des = _DOWN
             tgt = obj.copy()
-            tgt[2] += _GRASP_Z_OFFSET
+            tgt[2] += self.grasp_z_offset
             # the env's grasp gate looks at the flange; the physical grasp needs
             # the pinch point on the cube. ee_site selects which one we servo.
             err_now = np.linalg.norm(tgt - ee)
@@ -202,7 +203,7 @@ class WholeBodyController:
                     self._descend and xy_err < 2.5 * self.descend_tol)
                 if not self._descend:
                     # a real arm sags while XY settles, so pin Z at the hover height
-                    tgt[2] = obj[2] + _GRASP_Z_OFFSET + \
+                    tgt[2] = obj[2] + self.grasp_z_offset + \
                         _HOVER_HEIGHT if self.lock_base_fine else ee[2]
             if self.stage == 'hover':
                 tgt = tgt + np.array([0.0, 0.0, _HOVER_HEIGHT])

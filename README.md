@@ -22,7 +22,7 @@ MuJoCo, seed 0. The camera watches from the hallway while the robot is out, then
 | Clip | What happens | Result |
 |---|---|---|
 | [Doorway carry](docs/room_doorway_seed0_switch.mp4) | Cube out through the 0.8 m doorway, back in, placed | Works on 12 of 16 seeds (0 to 15), see [Not done yet](#not-done-yet) |
-| [Glass to the table](docs/room_glass_seed0_switch.mp4) | Glass fetched from the counter outside, carried in | Spills, peak tilt 33.9° ([Not done yet](#not-done-yet)) |
+| [Glass to the table](docs/room_glass_seed0_switch.mp4) | Glass fetched from the counter outside, carried in (seed 0, recorded before the higher grip) | This seed fails; 5 of 16 seeds pass ([Not done yet](#not-done-yet)) |
 
 **A UR3 arm on a differential-drive base that picks a cube and places it, driven by a classical whole-body controller or by policies cloned from it.** One robot, one task, two simulators. You choose the parts:
 
@@ -72,7 +72,7 @@ Everything here is simulation. The learned policies were trained and scored in M
 | **Imitation and DAgger (soft metric)** | Soft success only: clone 363/400 on seeds 8000 to 8399, 388/400 after DAgger (paired 36 to 11, McNemar p 0.0003). Not cube placement. [DAgger section](#dagger-on-the-clone) |
 | **Close weighted DAgger (soft metric)** | Soft success: one round with extra close weight: 200/200, 200/200 and 196/200 over three training seeds on seeds 9000 to 9199, against 197/200 for the DAgger policy. Failure-type gain, success counts tie. [docs/failure_benchmark_dag4_s0_9000.md](docs/failure_benchmark_dag4_s0_9000.md) |
 | **Domain randomisation** | The randomised MuJoCo reset overwrote the simulation state until it was fixed (commit "Fix the randomised reset overwriting the simulation state"). With the fix, on seeds 9000 to 9099 the WBC scores 64/100, the DAgger policy 25/100 and the close weighted one 19/100. One DAgger round run under randomisation scored 7/100, worse than both. The policies were never trained with randomisation, so their 0.97 to 1.0 scores above say nothing about wider cube starts or changed physics. [docs/domain_rand_wbc_9000.txt](docs/domain_rand_wbc_9000.txt) |
-| **Room and doorway** | In MuJoCo the WBC picks the cube in a walled room and carries it out through the doorway and back, one seed each. Carrying a glass to the table does not work yet. [Room and Doorway Carry](#room-and-doorway-carry-mujoco) |
+| **Room and doorway** | In MuJoCo the WBC picks the cube in a walled room and carries it out through the doorway and back, one seed each. Carrying a glass to the table passes on 5 of 16 seeds. [Room and Doorway Carry](#room-and-doorway-carry-mujoco) |
 | **Arm mount height** | The WBC scores 20/20, 19/20 and 6/20 with the arm raised 0.1, 0.2 and 0.3 m on seeds 9000 to 9019 (97/100 at 0.2 m on 9000 to 9099). The policies were not run at these heights. [docs/arm_mount_height.md](docs/arm_mount_height.md) |
 | **Gazebo** | The WBC only. In six one-trial runs the cube ended flat on the platform in 6 of 6, and in one more run in the walled room world (`pickplace_world_room.world`) it did too. No learned policy has been transferred. [Gazebo](#gazebo) |
 | **TQC in Gazebo** | No result is shown: the one saved evaluation (785k steps) has success 0.0. |
@@ -218,13 +218,13 @@ A residual TQC policy on top of the clone collapsed after its actor was unfrozen
 |---|---|
 | Pick the cube and place it inside the room | passes |
 | Pick, drive out through the doorway, come back, then place | 12 of 16 seeds (0 to 15); the failures are two seeds that never place and two that scrape the back wall |
-| Fetch a glass from a counter outside the doorway and stand it on the low table | **not yet** (tips on place) |
+| Fetch a glass from a counter outside the doorway and stand it on the low table | passes on 5 of 16 seeds (0 to 15) |
 
 <a href="docs/room_task_flow.svg"><img src="docs/room_task_flow.svg" alt="Room carry flow: drive to the counter, pick, tuck, carry through the doorway, dock, reach, release" width="100%"></a>
 
 1. **Drive and pick.** The base turns toward the counter, drives to within 5 cm of the park pose, and the whole-body controller picks the glass.
-2. **Tuck and carry.** The arm pulls the glass in to 0.24 m from the base, and the base follows waypoints out through the doorway and back inside. On the seeds tried, tilt stays about 7 to 10 degrees on the way.
-3. **Dock, reach and release.** The base stops 0.44 m short of the low table, the arm reaches out and lowers the glass, then opens and lifts away. **This is where the glass tips** (peak tilt about 30 degrees), so the stage does not pass yet.
+2. **Tuck and carry.** The arm pulls the glass in to 0.24 m from the base, and the base follows waypoints out through the doorway and back inside.
+3. **Dock, reach and release.** The base stops 0.44 m short of the low table, the arm reaches out and lowers the glass, then opens and lifts away. The glass is gripped 2.5 cm above its centre; seeds 4, 6, 11, 14 and 15 pass. The others tilt past 20 degrees, stall before lowering or lose the glass.
 4. **Checks on every step.** Touching a wall fails the stage, and so does tilt over 20 degrees for three control ticks (liquid is not simulated). The cube stages use the same route without the tuck.
 
 By default the arm uses collision capsules; `--record` turns on the UR3 link meshes (`arm_visuals`, visual only: no contacts, no mass). The Gazebo room is hand-written SDF copied from `pickplace_world.world`, and the MuJoCo room is built in code from the same sizes.
@@ -389,7 +389,7 @@ The first approach trained TQC policies from scratch (9-D action, 46-D observati
 
 ## Not done yet
 
-- Carrying a glass to the table in the room (0 of 10 seeds, it rotates in the gripper).
+- Carrying a glass to the table in the room reliably (5 of 16 seeds pass, it can still rotate in the gripper).
 - Any learned policy in Gazebo, and anything on real hardware.
 - Navigate-then-pick as one run (the first gate failed at the navigate step), and MoveIt planning a motion.
 - Mobile pick level 1 (best 14 of 20 against a pass mark of 16).

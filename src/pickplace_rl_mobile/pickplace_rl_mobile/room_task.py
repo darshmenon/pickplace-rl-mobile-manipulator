@@ -35,6 +35,7 @@ PLACE_XY = (0.6, 0.18)
 GLASS_RADIUS = 0.032
 GLASS_HALF_H = 0.05
 GLASS_Z = 0.10 + GLASS_HALF_H
+GLASS_GRASP_Z = 0.025  # grip above the centre so the glass swings less in the pads
 SPILL_DEG = 20.0
 # Distance from base centre to the pinch point: stretched to set down, pulled in to drive.
 REACH = 0.44
@@ -288,6 +289,7 @@ def run_glass(env, ctrl, seed=0, log=lambda line: None):
     env.reset(seed=seed)
     ctrl.reset()
     env.max_episode_steps = 2500
+    ctrl.grasp_z_offset = GLASS_GRASP_Z
     route = CarryRoute([PLACE_XY])
     watch = SpillWatch()
     hits = set()
@@ -345,7 +347,8 @@ def run_glass(env, ctrl, seed=0, log=lambda line: None):
             return result('carry')
 
     above = goal + (0.0, 0.0, 0.05)
-    if not move_object(env, ctrl, above, 1.0, tol=0.02) or not held():
+    # hover point only: the loaded arm sags about 2.3 cm here, lowering keeps its own tolerance
+    if not move_object(env, ctrl, above, 1.0, tol=0.03) or not held():
         return result('reach')
     move_object(env, ctrl, goal, 1.0, tol=0.005)
     for _ in range(8):
