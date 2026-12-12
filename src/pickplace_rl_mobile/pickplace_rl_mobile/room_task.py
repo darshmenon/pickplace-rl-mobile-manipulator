@@ -440,7 +440,8 @@ def run_all(out_path, record=None, seed=0, hd=720):
             f'dropped={rec["dropped"]} wall_hits={rec["wall_hits"]}')
 
     with stage('cube', 'doorway') as (env, ctrl):
-        route = CarryRoute([(-2.05, 0.0), PLACE_XY])
+        # the WBC stops about 0.3 m short of a waypoint, so 0.25 m was never reached on most seeds
+        route = CarryRoute([(-2.05, 0.0), PLACE_XY], arrive=0.31)
         rec = run_carry(env, ctrl, route, max_steps=2000, seed=seed)
         ok = (rec['placed'] and rec['went_out'] and rec['came_back'] and rec['door_clear']
               and not rec['wall_hits'])

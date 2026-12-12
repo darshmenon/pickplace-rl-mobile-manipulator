@@ -21,7 +21,7 @@ MuJoCo, seed 0. The camera watches from the hallway while the robot is out, then
 
 | Clip | What happens | Result |
 |---|---|---|
-| [Doorway carry](docs/room_doorway_seed0_switch.mp4) | Cube out through the 0.8 m doorway, back in, placed | Works on 3 of 7 seeds (0 to 6), see [Not done yet](#not-done-yet) |
+| [Doorway carry](docs/room_doorway_seed0_switch.mp4) | Cube out through the 0.8 m doorway, back in, placed | Works on 12 of 16 seeds (0 to 15), see [Not done yet](#not-done-yet) |
 | [Glass to the table](docs/room_glass_seed0_switch.mp4) | Glass fetched from the counter outside, carried in | Spills, peak tilt 33.9° ([Not done yet](#not-done-yet)) |
 
 **A UR3 arm on a differential-drive base that picks a cube and places it, driven by a classical whole-body controller or by policies cloned from it.** One robot, one task, two simulators. You choose the parts:
@@ -217,7 +217,7 @@ A residual TQC policy on top of the clone collapsed after its actor was unfrozen
 | Stage | State |
 |---|---|
 | Pick the cube and place it inside the room | passes |
-| Pick, drive out through the doorway, come back, then place | passes on seeds 0, 1 and 5, fails on 2, 3, 4 and 6 (no wall contact; 2, 3 and 6 stay outside, 4 comes back without placing) |
+| Pick, drive out through the doorway, come back, then place | 12 of 16 seeds (0 to 15); the failures are two seeds that never place and two that scrape the back wall |
 | Fetch a glass from a counter outside the doorway and stand it on the low table | **not yet** (tips on place) |
 
 <a href="docs/room_task_flow.svg"><img src="docs/room_task_flow.svg" alt="Room carry flow: drive to the counter, pick, tuck, carry through the doorway, dock, reach, release" width="100%"></a>
