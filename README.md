@@ -22,7 +22,11 @@ MuJoCo, seed 0. The camera watches from the hallway while the robot is out, then
 | Clip | What happens | Result |
 |---|---|---|
 | [Doorway carry](docs/room_doorway_seed0_switch.mp4) | Cube out through the 0.8 m doorway, back in, placed | Works on 12 of 16 seeds (0 to 15), see [Not done yet](#not-done-yet) |
-| [Glass to the table](docs/room_glass_seed0_switch.mp4) | Glass fetched from the counter outside, carried in (seed 0, recorded before the higher grip) | This seed fails; 5 of 16 seeds pass ([Not done yet](#not-done-yet)) |
+| [Glass to the table](docs/room_glass_seed4.gif) | Glass fetched from the counter outside, carried in (seed 4, a passing run) | 5 of 16 seeds pass ([Not done yet](#not-done-yet)) |
+
+![Glass fetched through the doorway and placed on the table](docs/room_glass_seed4.gif)
+
+<sub>Seed 4, a passing run, at 6x speed. 11 of 16 seeds still fail.</sub>
 
 **A UR3 arm on a differential-drive base that picks a cube and places it, driven by a classical whole-body controller or by policies cloned from it.** One robot, one task, two simulators. You choose the parts:
 
