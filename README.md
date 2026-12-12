@@ -11,22 +11,11 @@
 [![SB3-Contrib TQC](https://img.shields.io/badge/SB3--Contrib-TQC-purple)](https://github.com/Stable-Baselines-Team/stable-baselines3-contrib)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
+Write-ups: [Learned policies](https://robocloud-dashboard.vercel.app/learn/blog/learned-policies-mobile-manipulation) · [Whole-body control](https://robocloud-dashboard.vercel.app/learn/blog/whole-body-control-mobile-manipulators)
+
 </div>
 
 ---
-
-### Room task clips
-
-MuJoCo, seed 0. The camera watches from the hallway while the robot is out, then cuts to a follow camera once it is back inside.
-
-| Clip | What happens | Result |
-|---|---|---|
-| [Doorway carry](docs/room_doorway_seed0_switch.mp4) | Cube out through the 0.8 m doorway, back in, placed | Works on 48 of 48 seeds (0 to 47) |
-| [Glass to the table](docs/room_glass_seed4.gif) | Glass fetched from the counter outside, carried in (seed 4, a passing run) | 5 of 16 seeds pass ([Not done yet](#not-done-yet)) |
-
-![Glass fetched through the doorway and placed on the table](docs/room_glass_seed4.gif)
-
-<sub>Seed 4, a passing run, at 6x speed. 11 of 16 seeds still fail.</sub>
 
 **A UR3 arm on a differential-drive base that picks a cube and places it, driven by a classical whole-body controller or by policies cloned from it.** One robot, one task, two simulators. You choose the parts:
 
@@ -53,6 +42,21 @@ Install steps are in [Quick start](#quick-start).
 <p align="center"><sub>Left: whole-body controller in MuJoCo (cube-judged place on the platform). Right: a recorded Gazebo run of the same controller. Real-pose pick success in Gazebo is not yet demonstrated as a multi-seed rate, see <a href="#gazebo">Gazebo</a>.</sub></p>
 
 Everything here is simulation. The learned policies were trained and scored in MuJoCo only, and nothing has run on real hardware. Every number below names its seeds and its file, and the failures stay in the write-up.
+
+---
+
+### Room task clips
+
+MuJoCo, seed 0. The camera watches from the hallway while the robot is out, then cuts to a follow camera once it is back inside.
+
+| Clip | What happens | Result |
+|---|---|---|
+| [Doorway carry](docs/room_doorway_seed0_switch.mp4) | Cube out through the 0.8 m doorway, back in, placed | Works on 48 of 48 seeds (0 to 47) |
+| [Glass to the table](docs/room_glass_seed4.gif) | Glass fetched from the counter outside, carried in (seed 4, a passing run) | 5 of 16 seeds pass ([Not done yet](#not-done-yet)) |
+
+![Glass fetched through the doorway and placed on the table](docs/room_glass_seed4.gif)
+
+<sub>Seed 4, a passing run, at 6x speed. 11 of 16 seeds still fail.</sub>
 
 ---
 
@@ -214,9 +218,9 @@ A residual TQC policy on top of the clone collapsed after its actor was unfrozen
 
 [![Cube carried out through the doorway and back](docs/room_doorway.gif)](docs/room_doorway.gif)
 
-<p align="center"><sub>Doorway stage: pick the cube, drive out through the 0.8 m doorway, come back, then place. Wide-angle MuJoCo recording with arm meshes on.</sub></p>
+<p align="center"><sub>Doorway stage (seed 0, 6x speed): pick the cube, drive out through the 0.8 m doorway, come back, then place. MuJoCo, arm meshes on.</sub></p>
 
-`room_task.py` runs three stages in a 5 x 4 m room that matches `worlds/pickplace_world_room.world` (four walls, a 0.8 m doorway, furniture). One seed per stage, whole-body controller, no Nav2: the base follows waypoints using the simulator's exact pose.
+`room_task.py` runs three stages in a 5 x 4 m room that matches `worlds/pickplace_world_room.world` (four walls, a 0.8 m doorway, furniture). The whole-body controller picks and places; the base drives the room on its own waypoints using the simulator's exact pose, not Nav2.
 
 | Stage | State |
 |---|---|
@@ -229,7 +233,7 @@ A residual TQC policy on top of the clone collapsed after its actor was unfrozen
 1. **Drive and pick.** The base turns toward the counter, drives to within 5 cm of the park pose, and the whole-body controller picks the glass.
 2. **Tuck and carry.** The arm pulls the glass in to 0.24 m from the base, and the base follows waypoints out through the doorway and back inside.
 3. **Dock, reach and release.** The base stops 0.44 m short of the low table, the arm reaches out and lowers the glass, then opens and lifts away. The glass is gripped 2.5 cm above its centre; seeds 4, 6, 11, 14 and 15 pass. The others tilt past 20 degrees, stall before lowering or lose the glass.
-4. **Checks on every step.** Touching a wall fails the stage, and so does tilt over 20 degrees for three control ticks (liquid is not simulated). The cube stages use the same route without the tuck.
+4. **Checks on every step.** Touching a wall fails the stage, and so does tilt over 20 degrees for three control ticks (liquid is not simulated). The doorway stage tucks and drives the same way with the cube.
 
 By default the arm uses collision capsules; `--record` turns on the UR3 link meshes (`arm_visuals`, visual only: no contacts, no mass). The Gazebo room is hand-written SDF copied from `pickplace_world.world`, and the MuJoCo room is built in code from the same sizes.
 
