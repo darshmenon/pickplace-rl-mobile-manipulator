@@ -91,3 +91,14 @@ def test_arm_lifts_clear_of_the_cube_after_the_place():
         assert gap > 0.08  # gripper open and lifted off the cube
     finally:
         env.close()
+
+
+def test_doorway_carry_returns_on_a_seed_that_used_to_stall_outside():
+    from pickplace_rl_mobile.room_task import _stage_env, run_doorway
+    env, ctrl = _stage_env(True, 'cube')
+    try:
+        rec = run_doorway(env, ctrl, seed=2)
+        assert rec['placed'] and rec['went_out'] and rec['came_back']
+        assert not rec['wall_hits']
+    finally:
+        env.close()

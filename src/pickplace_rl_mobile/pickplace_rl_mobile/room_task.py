@@ -413,6 +413,66 @@ def run_carry(env, ctrl, route, watch=None, max_steps=2000, seed=0):
     )
 
 
+def run_doorway(env, ctrl, seed=0, max_steps=2000):
+    """Pick the cube, drive it out through the doorway and back, then place it.
+
+    The base follows its own waypoints with the arm tucked, as in the glass stage.
+    Leaving the drive to the whole-body controller stalled short of the far waypoint.
+    """
+    env.reset(seed=seed)
+    ctrl.reset()
+    env.max_episode_steps = max_steps
+    route = CarryRoute([PLACE_XY])
+    hits = set()
+    advance = env._advance_physics
+
+    def checked_advance(dt):
+        advance(dt)
+        route.update(env.base_pose[:2])
+        hits.update(wall_hits(env))
+
+    env._advance_physics = checked_advance
+    start_z = float(env.object_start_pos[2])
+
+    def result(placed, stage):
+        return dict(
+            placed=placed, stage=stage, went_out=route.went_out, came_back=route.came_back,
+            door_clear=doorway_clear(route.door_y) if route.door_y else True,
+            wall_hits=sorted(hits))
+
+    def held():
+        return env.real_object_pos[2] > start_z + 0.015
+
+    for _ in range(600):
+        env.step(ctrl.act())
+        if env.current_phase >= 4:
+            break
+    else:
+        return result(False, 'pick')
+    _stop_base(env)
+
+    x, y, yaw = env.base_pose
+    tuck = (x + TUCK_REACH * math.cos(yaw), y + TUCK_REACH * math.sin(yaw), CARRY_Z)
+    move_object(env, ctrl, tuck, 1.0, track_object=False, tol=0.02)
+    dock = (PLACE_XY[0] - REACH, PLACE_XY[1])
+    path = (((-0.9, 0.0), None), ((-2.05, 0.0), None), ((-0.9, 0.0), 0.0), (dock, 0.0))
+    for waypoint, heading in path:
+        if not drive_base(env, route, waypoint, heading) or not held():
+            return result(False, 'carry')
+
+    env.target_pos[0], env.target_pos[1] = PLACE_XY
+    env.current_phase = 4  # carrying, so the controller goes on to the place
+    info = {}
+    for _ in range(600):
+        _, _, term, trunc, info = env.step(ctrl.act())
+        if term or trunc:
+            break
+    placed = bool(info.get('is_success'))
+    if placed:
+        _retract_arm(env, ctrl)
+    return result(placed, 'done' if placed else 'place')
+
+
 def run_all(out_path, record=None, seed=0, hd=720):
     """Room pick, doorway carry, then the glass. One episode each, written to out_path."""
     lines = []
@@ -443,15 +503,12 @@ def run_all(out_path, record=None, seed=0, hd=720):
             f'dropped={rec["dropped"]} wall_hits={rec["wall_hits"]}')
 
     with stage('cube', 'doorway') as (env, ctrl):
-        # the WBC stops about 0.3 m short of a waypoint, so 0.25 m was never reached on most seeds
-        route = CarryRoute([(-2.05, 0.0), PLACE_XY], arrive=0.31)
-        rec = run_carry(env, ctrl, route, max_steps=2000, seed=seed)
+        rec = run_doorway(env, ctrl, seed=seed)
         ok = (rec['placed'] and rec['went_out'] and rec['came_back'] and rec['door_clear']
               and not rec['wall_hits'])
-        log(f'doorway ok={ok} placed={rec["placed"]} out={rec["went_out"]} '
-            f'back={rec["came_back"]} door_clear={rec["door_clear"]} '
-            f'dropped={rec["dropped"]} steps={rec["steps"]} wall_hits={rec["wall_hits"]}')
-
+        log(f'doorway ok={ok} placed={rec["placed"]} stage={rec["stage"]} '
+            f'out={rec["went_out"]} back={rec["came_back"]} '
+            f'door_clear={rec["door_clear"]} wall_hits={rec["wall_hits"]}')
     with stage('glass', 'glass') as (env, ctrl):
         rec = run_glass(env, ctrl, seed=seed, log=log)
         log('glass ' + ' '.join(f'{k}={v}' for k, v in rec.items()))
