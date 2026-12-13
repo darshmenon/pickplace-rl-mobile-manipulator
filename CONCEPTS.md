@@ -408,3 +408,43 @@ obs_normalised = (obs - running_mean) / sqrt(running_var + ε)
 Rewards are also normalised similarly, which prevents reward scale from needing to match the Q-value initialisation.
 
 **Critical for resuming**: the running statistics must be saved and loaded with the model. If you load a trained model but start with fresh normalisation statistics, the network sees completely different input distributions and will behave erratically. That's why `vecnormalize.pkl` is always saved and loaded alongside `best_model.zip`.
+
+---
+
+## 14. A Grasp Gate Is a Tolerance
+
+The whole-body controller does not close the gripper when it "arrives". It closes when the pinch point is within `grasp_tol` (2 cm by default) of the cube and the final descent has latched. A gate like this is a threshold on a continuous error, and it can turn a nearly finished approach into a failure: if the arm settles 2.1 cm away, it never closes and the episode times out in the approach phase.
+
+**What the repo measured.** With the arm raised 0.3 m, 6 of 20 seeds passed. In every failing run the pinch stalled 1.8 to 2.2 cm from the cube, just outside the gate. Raising `grasp_tol` to 3 cm passed all 20, with the default mount still at 20/20 ([docs/arm_mount_reach.md](docs/arm_mount_reach.md)).
+
+**How to think about it**
+- A low score can mean the arm cannot do the task, or that a gate in front of the task is a little too tight. Check how close the failing runs got before concluding the first.
+- A gate has a cost: too loose and the gripper closes on air or knocks the cube. The check here is the cube-judged place, which still passed.
+- It is a separate question from grasp verification (section 8), which asks whether the grip worked after closing.
+
+---
+
+## 15. Reach Maps and Cliffs
+
+A reach map ([reachlens](https://github.com/darshmenon/reachlens)) asks one question: can inverse kinematics put the tool tip at this point, pointing down? It ignores collisions, the base, the platform and the controller's own gates. So "reachable" is necessary for a pick and not sufficient.
+
+**Reading one.** The map shows the reachable region as a disc with a hole at the base, coloured by manipulability (how freely the tool can move there) and joint-limit margin. A target near the outer edge is reachable but has little room to correct, which is why it is worth asking how close the cube sits to the edge.
+
+**Cliffs in a sweep.** The forward base-offset sweep is flat at 30/30 up to 1 cm, 27/30 at 2 cm, then 2/30 at 3 cm ([docs/base_offset_fine_forward.md](docs/base_offset_fine_forward.md)). A step like that usually means a threshold in the pipeline is being crossed: a gate, a collision or a posture limit. The sweep alone does not say which. The repo has not established the mechanism for this cliff.
+
+**Order of questions for a failing setup**
+1. Is the target reachable at all (reach map)?
+2. How close do the failing runs get (closest approach, section 14)?
+3. Do they touch anything (contact log)?
+
+---
+
+## 16. Behaviour Cloning and DAgger
+
+**Behaviour cloning (BC).** Roll out the whole-body controller (the expert), record its observations and actions, and fit the policy network to copy them. It is plain supervised learning on the expert's states.
+
+**The problem.** The clone makes small mistakes and drifts into states the expert never visited, such as hovering a little off the cube. It has no examples of what to do there, so errors compound.
+
+**DAgger.** Let the current policy drive part of the rollout (mixed with the expert by a weight `beta`), then ask the expert what it would have done in each state the policy actually reached, and add those labelled states to the training set. Retrain and repeat. The policy learns recovery from its own mistakes. `bc_finetune.py` implements this with `--dagger-iters`, `--dagger-beta` and `--dagger-eps`.
+
+**What the repo found.** On the soft metric (gripper after a lift) DAgger improved the clone, 363/400 to 388/400. Judged on the true cube pose the gain disappears, and earlier rounds on the cube-judged task made the clone worse. The lesson is general: a label, or a metric, that does not check the thing you care about can make a method look better than it is ([docs/experiments.md](docs/experiments.md#dagger-on-the-clone)).
