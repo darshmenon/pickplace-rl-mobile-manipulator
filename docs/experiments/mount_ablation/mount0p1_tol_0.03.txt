@@ -1,0 +1,20 @@
+seed 9000 ok=True max_phase=5 stages=raise>hover>advance min_pinch_cube=0.006 touches={}
+seed 9001 ok=True max_phase=5 stages=raise>hover>advance min_pinch_cube=0.003 touches={'gripper_right_pad-world': 1}
+seed 9002 ok=True max_phase=5 stages=raise>hover>advance min_pinch_cube=0.012 touches={'gripper_right_pad-world': 3}
+seed 9003 ok=True max_phase=5 stages=raise>hover>advance min_pinch_cube=0.009 touches={'gripper_right_pad-world': 1}
+seed 9004 ok=True max_phase=5 stages=raise>hover>advance min_pinch_cube=0.008 touches={'gripper_right_pad-world': 1}
+seed 9005 ok=True max_phase=5 stages=raise>hover>advance min_pinch_cube=0.007 touches={'gripper_right_pad-world': 2}
+seed 9006 ok=True max_phase=5 stages=raise>hover>advance min_pinch_cube=0.009 touches={'gripper_right_pad-world': 2}
+seed 9007 ok=True max_phase=5 stages=raise>hover>advance min_pinch_cube=0.007 touches={'gripper_right_pad-world': 1}
+seed 9008 ok=True max_phase=5 stages=raise>hover>advance min_pinch_cube=0.011 touches={'gripper_right_pad-world': 3}
+seed 9009 ok=True max_phase=5 stages=raise>hover>advance min_pinch_cube=0.008 touches={}
+seed 9010 ok=True max_phase=5 stages=raise>hover>advance min_pinch_cube=0.011 touches={'gripper_right_pad-world': 3}
+seed 9011 ok=True max_phase=5 stages=raise>hover>advance min_pinch_cube=0.005 touches={}
+seed 9012 ok=True max_phase=5 stages=raise>hover>advance min_pinch_cube=0.003 touches={}
+seed 9013 ok=True max_phase=5 stages=raise>hover>advance min_pinch_cube=0.006 touches={'gripper_right_pad-world': 2}
+seed 9014 ok=True max_phase=5 stages=raise>hover>advance min_pinch_cube=0.012 touches={'gripper_right_pad-world': 1}
+seed 9015 ok=True max_phase=5 stages=raise>hover>advance min_pinch_cube=0.006 touches={'gripper_right_pad-world': 1}
+seed 9016 ok=True max_phase=5 stages=raise>hover>advance min_pinch_cube=0.008 touches={}
+seed 9017 ok=True max_phase=5 stages=raise>hover>advance min_pinch_cube=0.004 touches={}
+seed 9018 ok=True max_phase=5 stages=raise>hover>advance min_pinch_cube=0.007 touches={'gripper_right_pad-world': 1}
+seed 9019 ok=True max_phase=5 stages=raise>hover>advance min_pinch_cube=0.010 touches={}
