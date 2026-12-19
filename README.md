@@ -78,19 +78,23 @@ MuJoCo, seed 0. The camera watches from the hallway while the robot is out, then
 
 ## What Works
 
-One table. Scored numbers name their seeds. Status: **Validated** (scored on named seeds), **Partial** (runs, but no rate or only one case works), **Experimental** (no results).
+One table. Scored numbers name their seeds; how each number was measured (seeds, randomisation, metric, held out or not) is in [measurement conditions](docs/measurement_conditions.md). Status: **Validated** (scored on named seeds), **Partial** (runs, but no rate or only one case works), **Experimental** (no results).
 
 | Part | Result | Status |
 |---|---|---|
 | **Cube-judged task** (default) | Clone 512/600 over seed blocks 5000, 6000, 7000 and 178/200 on 9000 to 9199. A longer BC fit then DAgger gets 188/200 on that block (paired 21 to 11, McNemar p 0.11, not significant). Earlier DAgger rounds made the clone worse. [Details](#cube-judged-task-default) | Validated |
 | **DAgger, soft metric** | Soft success only, not cube placement: clone 363/400, DAgger 388/400 on seeds 8000 to 8399 (paired 36 to 11, p 0.0003). [Details](#dagger-on-the-clone) | Validated |
 | **Close weighted DAgger, soft metric** | One round with extra close weight: 200/200, 200/200 and 196/200 over three training seeds (9000 to 9199) against 197/200 for DAgger. Failure-type gain, success counts tie. [Details](docs/failure_benchmark_dag4_s0_9000.md) | Validated |
-| **Domain randomisation** | Seeds 9000 to 9099, after the randomised reset was fixed (it had overwritten the simulation state): WBC 64/100, DAgger 25/100, close weighted 19/100; a DAgger round run under randomisation 7/100. The policies were never trained with randomisation, so their 0.97 to 1.0 scores above say nothing about wider starts or changed physics. [Details](docs/domain_rand_wbc_9000.txt) | Validated |
+| **Domain randomisation** | Seeds 9000 to 9099, after the randomised reset was fixed (it had overwritten the simulation state): WBC 64/100, DAgger 25/100, close weighted 19/100; two DAgger rounds run under randomisation 7/100 and 2/100 (the second skipped cubes beyond x 0.62 m, so unreachable labels were not the cause). The policies were never trained with randomisation, so their 0.97 to 1.0 scores above say nothing about wider starts or changed physics. [Details](docs/domain_rand_wbc_9000.txt) | Validated |
 | **Room and doorway** (MuJoCo) | Cube out the 0.8 m doorway and back: 48/48 seeds. Glass to the table: 5/16. [Details](#room-and-doorway-carry-mujoco) | Doorway validated, glass partial |
 | **Arm mount height** | WBC 20/20, 19/20 and 6/20 with the arm raised 0.1, 0.2 and 0.3 m (seeds 9000 to 9019; 97/100 at 0.2 m on 9000 to 9099). The cube stays within reach at all three, and a 3 cm grasp gate takes 0.3 m from 6/20 to 20/20. Policies not run at these heights. [Heights](docs/arm_mount_height.md), [reach](docs/arm_mount_reach.md) | Validated |
 | **Gazebo, WBC** | Cube ended flat on the platform in 6 of 6 one-trial runs, and in one more in the walled room world (`pickplace_world_room.world`). No rate, and no learned policy transferred. [Details](#gazebo) | Partial |
 | **Nav2 hand-over, force control** | Partly working: Nav2 hand-over to the WBC and the force-control prototype (`force_control.py`), with no scored result. | Partial |
 | **VLA nodes, planners, residual RL, TQC in Gazebo** | VLA nodes (`vla_*_node.py`), `task_planner_node`, `object_memory_node`, `smart_pick_place`, MoveIt / MTC place and residual RL have no results. The one saved TQC evaluation in Gazebo (785k steps) has success 0.0. | Experimental |
+
+<p align="center"><img src="docs/policy_vs_controller.png" alt="Success rates: the classical controller, DAgger, the behaviour clone and from-scratch PPO and TQC on seeds 8000 to 8399, and the controller and DAgger variants on 100 randomised seeds" width="90%"></p>
+
+*Left: normal starts, seeds 8000 to 8399 (400 episodes). Right: randomised starts and physics, seeds 9000 to 9099 (100 episodes). Soft success flag, MuJoCo, one training seed per method, bars show 95% Wilson intervals. The controller also labels the training data.*
 
 Experimental modules stay in the package and are installed, but nothing in the results above depends on them.
 
