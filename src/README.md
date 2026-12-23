@@ -151,19 +151,19 @@ This script will:
 ## 📸 Screenshots
 
 ### UR3 with Robotiq Gripper in RViz  
-![Arm with Gripper](/images/arm_with_gripper.png)
+![Arm with Gripper](images/arm_with_gripper.png)
 
 ### Robotiq Gripper Close-up  
-![Gripper](/images/gripper.png)
+![Gripper](images/gripper.png)
 
 ### Simulation in Gazebo  
-![Gazebo View](/images/image.png)
+![Gazebo View](images/image.png)
 
 ### RViz Overview  
-![RViz 1](/images/rviz1.png)
+![RViz 1](images/rviz1.png)
 
 ### mtc Overview  
-![MC](/images/mtc.png)
+![MC](images/mtc.png)
 
 ### mtc Overview  
 
