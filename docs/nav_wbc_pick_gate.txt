@@ -1,0 +1,28 @@
+navigate-then-pick gate (2026-12-11)
+====================================
+Result: FAIL at stage=navigate (never reached pick / WBC)
+
+Stack was doctor-clean (17 OK) before the gate. /nav_wbc_pick/run runs the
+PickTree; failure is isolated to Nav2 making progress to the pick pose.
+
+Root causes found and patched while gating
+------------------------------------------
+1. DiffDrive slick wheels (mu≈0) → /cmd_vel no motion
+   Fix: wait_for_start uses mobile_ur3_vel.urdf (VelocityControl) and spawn_x=-0.8
+2. DWB local planner commanded angular-only (linear.x always 0)
+   Fix: switch FollowPath to Regulated Pure Pursuit
+3. progress_checker required_movement_radius=0.5 m > short hand-over goals
+   Fix: 0.10 m
+4. pick_x=-0.15 is behind the robot once slam map origin is at spawn
+   Fix: default pick_x=0.65 (forward in map toward the cube)
+5. RPP use_collision_detection froze forward motion near bin/table lidar hits
+   Fix: use_collision_detection=false for this open pick world
+6. Earlier: odom→dummy_root TF, FastDDS SHM, tf_static QoS, move_group wiring
+
+Still open
+----------
+- Nav2 still times out on navigate under this headless load (robot rotates /
+  creeps; map briefly out-of-bounds at slam start). Need either a quieter
+  machine / higher RTF, a prebuilt map, or a non-Nav2 approach stage for the
+  first scored gate.
+- WBC pick / place / return not exercised yet (blocked on navigate).
