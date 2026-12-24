@@ -7,7 +7,7 @@ Run next to wbc_pickplace.launch.py drive:=true (or gazebo.launch.py with mobile
   ros2 launch pickplace_rl_mobile nav_map.launch.py
 
 slam_toolbox builds the map with this package's config/slam_params.yaml (frames odom, base_link, 12 m
-range); Nav2 plans on it with config/nav2_params.yaml (0.25 m radius, 0.3 m/s).
+range); Nav2 plans on it with config/nav2_params.yaml (0.48 x 0.38 m footprint, 0.3 m/s).
 """  # noqa: E501
 
 import os
