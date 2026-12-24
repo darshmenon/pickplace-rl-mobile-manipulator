@@ -24,6 +24,9 @@ setup(
             'launch/cloud_collision.launch.py',
             'launch/nav_map.launch.py',
             'launch/nav_wbc_pick.launch.py',
+            'launch/rtabmap_slam.launch.py',
+            'launch/multi_robot_nav.launch.py',
+            'launch/multi_robot_spawn.launch.py',
         ]),
         ('share/' + package_name + '/urdf', [
             'urdf/mobile_ur3.urdf',
