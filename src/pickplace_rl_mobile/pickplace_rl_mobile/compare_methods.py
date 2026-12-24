@@ -120,7 +120,8 @@ def main(argv=None):
         for row in list_methods():
             inst = get_method(row['name'])
             status = 'ready' if inst.ready() else f'skip ({inst.missing()})'
-            print(f"  {row['name']:14} kind={row['kind']:8} trainable={row['trainable']}  {status}")
+            print(f"  {row['name']:14} kind={row['kind']:8} "
+                  f"trainable={row['trainable']}  {status}")
             print(f"                 {row['doc']}")
         print('\nSuites:')
         for name, spec in sorted(SUITES.items()):
@@ -138,7 +139,8 @@ def main(argv=None):
         if 'cube_success' in suite and '--soft-success' not in (argv or sys.argv):
             cube_success = suite['cube_success']
         # soft suite must flip off cube even though CLI default is True
-        if args.suite in ('soft', 'soft-dr', 'residual') and '--cube-success' not in (argv or sys.argv):
+        soft_suite = args.suite in ('soft', 'soft-dr', 'residual')
+        if soft_suite and '--cube-success' not in (argv or sys.argv):
             cube_success = suite['cube_success']
 
     domain_rand = args.domain_rand

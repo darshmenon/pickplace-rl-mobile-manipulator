@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Protocol, Sequence
+from typing import Any, Callable, Dict, List, Protocol, Sequence
 
 
 PHASES = {0: 'approach', 1: 'pre-grasp', 2: 'descend', 3: 'grasp', 4: 'lift', 5: 'place'}
@@ -74,7 +74,8 @@ class Method(Protocol):
         ...
 
 
-def summarize(method_name: str, axis: str, rows: List[EpisodeRow], note: str = '') -> MethodSummary:
+def summarize(method_name: str, axis: str, rows: List[EpisodeRow],
+              note: str = '') -> MethodSummary:
     ok = [r for r in rows if r.ok]
     bad = [r for r in rows if not r.ok]
     by_phase: Dict[str, int] = {}

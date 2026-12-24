@@ -53,6 +53,8 @@ def add_success_rule_args(parser):
         '--soft-success', dest='cube_success', action='store_false',
         help='legacy soft metric: gripper near the off-platform target after a lift')
     parser.set_defaults(cube_success=True)
+
+
 MAX_OBJ_DIST = 1.5  # episode ends when the cube is farther than this from the base
 MAX_TILT_DEG = None  # opt-in: a placed cube must also lie within this tilt
 PLACE_STILL = 0.002  # a released cube is at rest once it moves less than this in one step

@@ -1,6 +1,5 @@
 """Registry and suite wiring for modular method comparison (no MuJoCo rollouts)."""
 
-import argparse
 
 from pickplace_rl_mobile.methods import get_method, list_methods
 from pickplace_rl_mobile.methods.base import EvalConfig, EpisodeRow, summarize

@@ -33,7 +33,8 @@ class ResidualMethod:
         return all(os.path.isfile(p) for p in (self.zip_path, self.clone_path, self.demos_path))
 
     def missing(self) -> str:
-        miss = [p for p in (self.zip_path, self.clone_path, self.demos_path) if not os.path.isfile(p)]
+        paths = (self.zip_path, self.clone_path, self.demos_path)
+        miss = [p for p in paths if not os.path.isfile(p)]
         return f'missing {miss}' if miss else ''
 
     def _load(self, cfg):
