@@ -1,0 +1,20 @@
+# Manual trigger only: lints the MuJoCo model with mjcf_doctor. Not yet run on GitHub.
+name: offline model checks
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  mjcf-doctor:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install mujoco
+      - run: git clone --depth 1 https://github.com/darshmenon/mjcf_doctor.git /tmp/mjcf_doctor
+      - name: Lint the model (exit 1 only on ERROR)
+        run: PYTHONPATH=/tmp/mjcf_doctor python -m mjcf_doctor src/pickplace_rl_mobile/pickplace_rl_mobile/mujoco_assets/mobile_ur3.xml
