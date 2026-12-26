@@ -20,11 +20,20 @@ def _context(robots, spacing='2.0'):
     return ctx
 
 
+def _needs_moveit_config():
+    from ament_index_python.packages import get_package_share_directory, PackageNotFoundError
+    try:
+        get_package_share_directory('moveit_config')
+    except PackageNotFoundError:
+        pytest.skip('moveit_config is not built')
+
+
 def test_launch_description_builds():
     assert len(mrs.generate_launch_description().entities) >= 5
 
 
 def test_four_actions_per_robot(monkeypatch):
+    _needs_moveit_config()
     monkeypatch.delenv('ROBOT_CAMERAS', raising=False)
     assert len(mrs._robots(_context('a,b,c'))) == 12
 
@@ -47,6 +56,7 @@ def test_every_robot_gets_the_same_controller_file(monkeypatch):
 
 
 def test_cameras_option_builds(monkeypatch):
+    _needs_moveit_config()
     monkeypatch.setenv('ROBOT_CAMERAS', 'both')
     assert len(mrs._robots(_context('a,b'))) == 8
 
