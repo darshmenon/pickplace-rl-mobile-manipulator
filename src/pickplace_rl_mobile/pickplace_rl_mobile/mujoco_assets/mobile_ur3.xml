@@ -126,4 +126,10 @@
       </body>
     </body>
   </worldbody>
+
+  <contact>
+    <!-- Pinned to each other in the 2F-85 linkage, so their meshes overlap at the pivot. -->
+    <exclude body1="left_inner_finger" body2="left_inner_knuckle"/>
+    <exclude body1="right_inner_finger" body2="right_inner_knuckle"/>
+  </contact>
 </mujoco>
