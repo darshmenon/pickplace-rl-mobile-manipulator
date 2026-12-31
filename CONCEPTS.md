@@ -448,3 +448,10 @@ A reach map ([reachlens](https://github.com/darshmenon/reachlens)) asks one ques
 **DAgger.** Let the current policy drive part of the rollout (mixed with the expert by a weight `beta`), then ask the expert what it would have done in each state the policy actually reached, and add those labelled states to the training set. Retrain and repeat. The policy learns recovery from its own mistakes. `bc_finetune.py` implements this with `--dagger-iters`, `--dagger-beta` and `--dagger-eps`.
 
 **What the repo found.** On the soft metric (gripper after a lift) DAgger improved the clone, 363/400 to 388/400. Judged on the true cube pose the gain disappears, and earlier rounds on the cube-judged task made the clone worse. The lesson is general: a label, or a metric, that does not check the thing you care about can make a method look better than it is ([docs/experiments.md](docs/experiments.md#dagger-on-the-clone)).
+
+## 17. Related Benchmarks (scope note, not checked in detail)
+
+- **RoboCasa** (MuJoCo, robosuite based): kitchen scenes with mobile manipulators and many tasks. It has far more scene and object variety than this repo and uses large human or generated demo sets. This repo has one task, one robot and a hand-written whole-body controller as the reference.
+- **MS-HAB** (ManiSkill3, Fetch): home rearrangement with whole-body demos, GPU-parallel simulation and long-horizon subtask chaining. Our fetch-and-return is the same idea at a much smaller scale.
+- What this repo adds to that picture: a paired, per-seed comparison of policies against a controller on the same seeds, under stated randomisation, with the failure phase recorded (see docs/measurement_conditions.md).
+- Not checked: licences, maintenance state and whether their success metrics are comparable to the soft or cube-judged flags here. Do not put numbers side by side without reading their protocols.

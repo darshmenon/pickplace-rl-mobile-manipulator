@@ -40,11 +40,15 @@ def _setup(context):
     spawn_x = -0.8 if (drive or wait_start) else 0.0
     # Stock DiffDrive URDF uses slick wheels (grasp-friendly, no traction).
     # Nav2 hand-over and drive:=true need VelocityControl so /cmd_vel moves the base.
-    vel = (
+    vel_urdf = (
         wait_start
         or (drive and LaunchConfiguration('drive_mode').perform(context) == 'vel')
     )
-    os.environ['MOBILE_UR3_URDF'] = 'mobile_ur3_vel.urdf' if vel else 'mobile_ur3.urdf'
+    # Auto drive_to is only for drive:=true. wait_for_start alone must leave the
+    # base at spawn so Nav2 (or PickTree) owns the approach; driving to odom 0
+    # first puts pick_x behind the robot with allow_reversing=false.
+    auto_drive = drive and LaunchConfiguration('drive_mode').perform(context) == 'vel'
+    os.environ['MOBILE_UR3_URDF'] = 'mobile_ur3_vel.urdf' if vel_urdf else 'mobile_ur3.urdf'
     pkg = get_package_share_directory('pickplace_rl_mobile')
     gazebo = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(os.path.join(pkg, 'launch', 'gazebo.launch.py')),
@@ -92,7 +96,7 @@ def _setup(context):
             ' y: 0 z: 0.1325}\' | grep -q "data: true" && exit 0; '
             'sleep 2; done'])
     actions = [gazebo, TimerAction(period=15.0 + delay, actions=[move_cube])]
-    if vel:
+    if auto_drive:
         # the base is pushed by Gazebo's velocity-control plugin (no wheel
         # traction needed), odom is the world pose
         drive_to = ExecuteProcess(
@@ -112,6 +116,9 @@ def _setup(context):
             RegisterEventHandler(OnProcessExit(target_action=drive_to,
                                                on_exit=[TimerAction(period=3.0, actions=[wbc])])),
         ]
+    elif wait_start:
+        # Park at spawn; nav_wbc_pick / Nav2 drives up before /wbc/start_pick.
+        actions.append(TimerAction(period=20.0 + delay, actions=[wbc]))
     elif drive:
         # glide the base up to the cube with set_pose (the wheels can't do it),
         # then pick with it parked

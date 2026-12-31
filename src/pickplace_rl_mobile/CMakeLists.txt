@@ -90,6 +90,11 @@ install(PROGRAMS
   RENAME nav_wbc_pick
 )
 install(PROGRAMS
+  pickplace_rl_mobile/cmd_vel_boost.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME cmd_vel_boost
+)
+install(PROGRAMS
   pickplace_rl_mobile/navigate_and_pick_node.py
   DESTINATION lib/${PROJECT_NAME}
   RENAME navigate_and_pick

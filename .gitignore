@@ -22,3 +22,8 @@ todo_for_blog.md
 # TODO lists stay local
 /docs/TODO_*.md
 /todo_prune_list.md
+
+# Local scratch notes and run logs
+/notes/
+docs/*.log
+.DS_Store

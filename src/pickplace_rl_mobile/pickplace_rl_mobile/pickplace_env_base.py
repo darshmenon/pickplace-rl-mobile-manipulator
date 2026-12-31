@@ -1032,10 +1032,15 @@ class PickPlaceEnvBase(gym.Env):
         # Bin back-wall outer face ≈ 0.405m; caster front = chassis_x + 0.24m (caster at 0.18m +
         # radius 0.06m).
         # Keep chassis_x ≤ 0.16m so the caster stays clear of the wall.
-        SAFE_CHASSIS_X = 0.16
+        # opt-in: env.pregrasp_chassis_x replaces the limit. On the platform scene the chassis
+        # is stopped by the platform edge at x of 0.124 m, so 0.16 is never reached.
+        limit = getattr(self, 'pregrasp_chassis_x', None)
+        SAFE_CHASSIS_X = 0.16 if limit is None else float(limit)
+        self.pregrasp_iters = 0
 
         obj_pos = self.real_object_pos if self.real_object_pos is not None else self.object_pos
         for _ in range(300):
+            self.pregrasp_iters += 1
             self._advance_physics(0.005)
             self._refresh_state()
             obj_pos = self.real_object_pos if self.real_object_pos is not None else self.object_pos

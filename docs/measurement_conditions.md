@@ -15,3 +15,7 @@ Reading rules:
 - A policy score is only meaningful against the controller on the same seeds.
 - One training seed per method says nothing about the method in general.
 - `rl_models/` result files are local and not tracked; the tracked copies are under `docs/`.
+
+## Unreachable placements (added 2026-12-26)
+
+Under domain randomisation about a fifth of the seeds start with the cube farther than 0.56 m from the base centre, which the arm cannot reach in this scene because the chassis starts at the platform edge (`docs/base_stays_put.md`, `docs/unreachable_placements.md`). Every randomised number above counts these seeds as failures. For the controller on held-out seeds 9100 to 9199 the cube judged pass rate is 51/100 over all seeds and 51/77 over reachable seeds only; the earlier randomised rows were not split this way.

@@ -77,6 +77,7 @@ setup(
             'object_memory_node   = pickplace_rl_mobile.object_memory_node:main',
             'navigate_and_pick    = pickplace_rl_mobile.navigate_and_pick_node:main',
             'nav_wbc_pick         = pickplace_rl_mobile.nav_wbc_pick_node:main',
+            'cmd_vel_boost        = pickplace_rl_mobile.cmd_vel_boost:main',
         ],
     },
 )

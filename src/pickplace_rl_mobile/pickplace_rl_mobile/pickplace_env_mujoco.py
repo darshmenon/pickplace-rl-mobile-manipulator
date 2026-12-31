@@ -239,12 +239,21 @@ class PickPlaceEnvMuJoCo(PickPlaceEnvBase):
         room=False,
         object_kind='cube',
         arm_visuals=False,
+        base_start=None,
+        pregrasp_chassis_x=None,
     ):
         if ee_site not in ('flange', 'pinch'):
             raise ValueError("ee_site must be 'flange' or 'pinch'")
         if object_kind not in ('cube', 'glass'):
             raise ValueError("object_kind must be 'cube' or 'glass'")
         self.ee_site = ee_site
+        # opt-in: (x, y, yaw) the base is moved to after every reset, for example a side stop
+        # pose from the hand-off helper. None keeps the scripted pre-grasp stop
+        # (docs/handoff_reach_check.md).
+        self.base_start = None if base_start is None else tuple(float(v) for v in base_start)
+        # opt-in: forward limit (chassis x, m) of the scripted pre-grasp drive, default 0.16
+        if pregrasp_chassis_x is not None:
+            self.pregrasp_chassis_x = float(pregrasp_chassis_x)
         self.object_kind = object_kind
         self.room = bool(room)
         if object_kind == 'glass':
@@ -461,7 +470,18 @@ class PickPlaceEnvMuJoCo(PickPlaceEnvBase):
         # (and arm) pose from the end of the previous episode leaks into this one
         mujoco.mj_resetData(self.model, self.data)
         mujoco.mj_forward(self.model, self.data)
-        return super().reset(seed=seed, **kwargs)
+        obs, info = super().reset(seed=seed, **kwargs)
+        if self.base_start is not None:
+            d = self.data
+            d.qpos[self._base_x_qpos], d.qpos[self._base_y_qpos], d.qpos[self._base_yaw_qpos] = \
+                self.base_start
+            for dof in (self._base_x_qvel, self._base_y_qvel, self._base_yaw_qvel):
+                d.qvel[dof] = 0.0
+            self._cmd_linear = self._cmd_angular = 0.0
+            mujoco.mj_forward(self.model, d)
+            self._pull_state()
+            obs = self.get_observation()
+        return obs, info
 
     def _wait_until_ready(self):
         self._cmd_linear = 0.0

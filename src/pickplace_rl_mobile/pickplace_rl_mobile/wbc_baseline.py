@@ -56,6 +56,17 @@ _DOWN = np.array([0.0, 0.0, -1.0])
 _GRASP_Z_OFFSET = 0.0  # pinch target height relative to the cube centre
 
 
+def cube_unreachable(base_xy, cube_xy, reach_max=0.56):
+    """True if the cube starts farther from the base centre than the arm can reach.
+
+    In the MuJoCo scene the chassis front starts 1 mm from the platform edge, so the base can never
+    drive closer than x of about 0.124 m; the pinch then stops at 0.515 to 0.56 m from the base
+    centre (docs/base_stays_put.md). 0.56 flagged 21 of 33 stalls and no passing seed on seeds 9000
+    to 9099 (domain randomised, in sample).
+    """
+    return float(np.hypot(cube_xy[0] - base_xy[0], cube_xy[1] - base_xy[1])) > reach_max
+
+
 def _skew(v):
     return np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
 
@@ -64,7 +75,8 @@ class WholeBodyController:
     def __init__(self, env: PickPlaceEnvMuJoCo, ee_site='pinch',
                  base_weight=2.0, arm_weight=0.02, damping=1e-3, lock_base_fine=False,
                  q_nom=None, use_external=False, grav_ff=_GRAV_FF, grasp_tol=0.02, descend_tol=0.012,  # noqa: E501
-                 max_regrasps=0, yaw_pull=0.0):
+                 max_regrasps=0, yaw_pull=0.0, stall_steps=0, stall_relax=0.5, trace=False,
+                 reach_max=0.0, contact_close=0):
         # use_external=False sends everything through the normalised 9-D action,
         # so recorded demos are exactly reproducible by a policy
         self.env = env
@@ -78,6 +90,27 @@ class WholeBodyController:
         # 100 degrees. It stops that swing, but it did not stop the far-cube stall (level 1c).
         # 0 keeps the old behaviour.
         self.yaw_pull = float(yaw_pull)
+        # opt-in: the descent only starts once the xy error is under descend_tol. A pinch that
+        # settles just outside it hovers until the step limit. After this many steps in the advance
+        # stage without the descent starting, back off to the hover height and try again with
+        # descend_tol widened by stall_relax of itself per stall (docs/descend_failure_cause.md).
+        # 0 keeps the old behaviour.
+        self.stall_steps = int(stall_steps)
+        # opt-in: on the first approach step, stand still and set self.unreachable if the cube
+        # starts farther than reach_max from the base centre. It labels the seed, it does not
+        # make it pass.
+        # 0 keeps the old behaviour.
+        self.reach_max = float(reach_max)
+        # opt-in: close the gripper once both pads have touched the cube for this many steps in a
+        # row, whatever the xy error. The normal close needs the pinch within grasp_tol and the
+        # descent latch, and in some stalls the cube is already between the fingers 2 to 3 cm off
+        # (docs/unflagged_stalls.md). 0 keeps the old behaviour.
+        self.contact_close = int(contact_close)
+        self._pad_names = None
+        # opt-in: record one row per step in the approach and descend phases (xy error, z gap,
+        # stage, latch, stalls) in self.trace, to see why a descend stalls. Off by default.
+        self.trace_on = bool(trace)
+        self.stall_relax = float(stall_relax)
         self.use_external = use_external
         self.descend_tol = descend_tol  # xy error that releases the final descent
         self.grasp_z_offset = _GRASP_Z_OFFSET  # the glass stage grips higher
@@ -105,6 +138,14 @@ class WholeBodyController:
         self.stage = 'raise'
         self._raise_tgt = None
         self._descend = False
+        self.trace = []
+        self._pad_steps = 0
+        self.contact_close_step = None   # act() count when the contact close first fired
+        self.unreachable = False
+        self._reach_checked = False
+        self._step_id = 0
+        self._waiting = 0   # steps in advance stage with the descent not started
+        self.stalls = 0     # stall retreats made this episode
         self.hold = 0
         self.regrasps = 0
         self.gave_up = False
@@ -150,8 +191,53 @@ class WholeBodyController:
             qd_post[7] = -self.yaw_pull * np.arctan2(np.sin(yaw), np.cos(yaw))
         return qd + N @ qd_post
 
+    def _pads_on_cube(self):
+        """True if a left pad and a right pad geom both touch the cube right now."""
+        m, d = self.model, self.data
+        if self._pad_names is None:
+            left, right = set(), set()
+            for i in range(m.nbody):
+                n = m.body(i).name
+                if n.startswith('gripper_left') and n.endswith('pad'):
+                    left.add(i)
+                elif n.startswith('gripper_right') and n.endswith('pad'):
+                    right.add(i)
+            self._pad_names = (left, right, m.geom('object_geom').id)
+        left, right, obj_geom = self._pad_names
+        hit_l = hit_r = False
+        for k in range(d.ncon):
+            c = d.contact[k]
+            for g, o in ((c.geom1, c.geom2), (c.geom2, c.geom1)):
+                if o == obj_geom:
+                    b = int(m.geom_bodyid[g])
+                    hit_l = hit_l or b in left
+                    hit_r = hit_r or b in right
+        return hit_l and hit_r
+
+    def _pose_row(self, obj, ee):
+        """Base, cube and pinch position, arm joints, distance to the nearest joint limit."""
+        env = self.env
+        q = np.asarray(env.joint_positions[:6], dtype=float)
+        jid = [int(np.where(self.model.jnt_qposadr == a)[0][0]) for a in env._arm_qpos_adr]
+        lo, hi = self.model.jnt_range[jid, 0], self.model.jnt_range[jid, 1]
+        limited = self.model.jnt_limited[jid].astype(bool)
+        margin = np.where(limited, np.minimum(q - lo, hi - q), np.inf)
+        bx, by, bth = env.base_pose
+        row = dict(base_x=float(bx), base_y=float(by), base_yaw=float(bth),
+                   cube_x=float(obj[0]), cube_y=float(obj[1]), cube_z=float(obj[2]),
+                   ee_x=float(ee[0]), ee_y=float(ee[1]), ee_z=float(ee[2]),
+                   cube_dist_base=float(np.hypot(obj[0] - bx, obj[1] - by)),
+                   q_margin=float(margin.min()), q_margin_joint=int(margin.argmin()),
+                   ncon=int(self.data.ncon))
+        row.update({f'q{i}': float(q[i]) for i in range(6)})
+        row['base_lin_actual'] = float(getattr(env, '_cmd_linear', 0.0))
+        axis = self.data.site_xmat[self.site_id].reshape(3, 3)[:, 2]
+        row['tool_tilt_deg'] = float(np.degrees(np.arccos(np.clip(axis @ _DOWN, -1.0, 1.0))))
+        return row
+
     # ------------------------------------------------------------------
     def act(self):
+        self._step_id += 1
         env, d = self.env, self.data
         phase = env.current_phase
         obj = env.real_object_pos
@@ -160,6 +246,12 @@ class WholeBodyController:
         ee = d.site_xpos[self.site_id]
         bx, by, bth = env.base_pose
         heading = np.array([np.cos(bth), np.sin(bth), 0.0])  # noqa: F841
+
+        if self.reach_max and not self._reach_checked and phase in (1, 2):
+            self._reach_checked = True
+            self.unreachable = cube_unreachable((bx, by), obj[:2], self.reach_max)
+        if self.unreachable:
+            return self._to_action(np.zeros(8), -1.0, phase)
 
         if self.max_regrasps and self._last_phase == 3 and phase == 2:
             if self.regrasps < self.max_regrasps:
@@ -199,8 +291,14 @@ class WholeBodyController:
             if self.stage == 'advance':
                 xy_err = np.linalg.norm((tgt - ee)[:2])
                 # latch the descent once XY is within finger clearance (hysteresis)
-                self._descend = xy_err < self.descend_tol or (
-                    self._descend and xy_err < 2.5 * self.descend_tol)
+                tol = self.descend_tol * (1.0 + self.stall_relax * self.stalls)
+                self._descend = xy_err < tol or (
+                    self._descend and xy_err < 2.5 * tol)
+                self._waiting = 0 if self._descend else self._waiting + 1
+                if self.stall_steps and self._waiting >= self.stall_steps:
+                    self.stalls += 1
+                    self._waiting = 0
+                    self.stage = 'hover'
                 if not self._descend:
                     # a real arm sags while XY settles, so pin Z at the hover height
                     tgt[2] = obj[2] + self.grasp_z_offset + \
@@ -209,13 +307,25 @@ class WholeBodyController:
                 tgt = tgt + np.array([0.0, 0.0, _HOVER_HEIGHT])
                 if np.linalg.norm(tgt - ee) < (0.015 if self.lock_base_fine else 0.04):
                     self.stage = 'advance'
+            if self.contact_close:
+                self._pad_steps = self._pad_steps + 1 if self._pads_on_cube() else 0
+            contact_ready = bool(self.contact_close) and self._pad_steps >= self.contact_close
             if self.stage == 'advance':
-                if err_now < self.grasp_tol and self._descend:
+                if (err_now < self.grasp_tol and self._descend) or contact_ready:
+                    if contact_ready and self.contact_close_step is None:
+                        self.contact_close_step = self._step_id
                     self.hold += 1
                     grip = 1.0
                 elif self.hold > 0:
                     grip = 1.0
             pos_err = tgt - ee
+            if self.trace_on:
+                gap = obj + np.array([0.0, 0.0, self.grasp_z_offset]) - ee
+                self.trace.append(dict(
+                    phase=int(phase), stage=self.stage, xy_err=float(np.linalg.norm(gap[:2])),
+                    z_gap=float(-gap[2]), latched=bool(self._descend), stalls=self.stalls,
+                    waiting=self._waiting, hold=self.hold, step_id=self._step_id,
+                    **self._pose_row(obj, ee)))
         elif phase == 3:
             grip = 1.0
             axis_des = _DOWN
@@ -278,12 +388,18 @@ class WholeBodyController:
         a[6] = grip
         a[7] = np.clip(qd[6] / 0.5, -1, 1)
         a[8] = np.clip(qd[7] / 1.0, -1, 1)
+        if self.trace_on and self.trace and self.trace[-1].get('step_id') == self._step_id:
+            # the env turns the action into base_linear = a[7] * 0.5 m/s, base_angular = a[8] * 1.0
+            self.trace[-1].update(cmd_lin=float(a[7]) * 0.5, cmd_yaw=float(a[8]))
         return a
 
 
-def run_episode(env, ctrl, seed, max_steps=None):
+def run_episode(env, ctrl, seed, max_steps=None, on_step=None):
+    """on_step(env) is called after the reset and after every env.step (default None, off)."""
     env.reset(seed=seed)
     ctrl.reset()
+    if on_step is not None:
+        on_step(env)
     path = [env.base_pose[:2].copy()]
     steps = 0
     info = {}
@@ -291,18 +407,22 @@ def run_episode(env, ctrl, seed, max_steps=None):
     total = 0.0
     while not done:
         a = ctrl.act()
+        if getattr(ctrl, 'unreachable', False):
+            break  # the cube starts out of reach, labelled and counted as a failure, not dropped
         _, r, term, trunc, info = env.step(a)
+        if on_step is not None:
+            on_step(env)
         total += r
         steps += 1
         path.append(env.base_pose[:2].copy())
         done = term or trunc or (max_steps is not None and steps >= max_steps)
     travel = float(np.linalg.norm(np.diff(np.array(path), axis=0), axis=1).sum())
     obj = env.real_object_pos
-    return dict(success=bool(info.get('is_success')), max_phase=int(info.get('max_phase', 0)),
+    return dict(success=bool(info.get('is_success')), max_phase=int(info.get('max_phase', getattr(env, 'current_phase', 0))),  # noqa: E501
                 verified=int(info.get('verified_grasps', 0)), steps=steps, reward=total,
                 base_travel=travel,
                 obj_target_err=float(np.linalg.norm(obj[:2] - env.target_pos[:2])),
-                obj_z=float(obj[2]))
+                obj_z=float(obj[2]), unreachable=bool(getattr(ctrl, 'unreachable', False)))
 
 
 def main():

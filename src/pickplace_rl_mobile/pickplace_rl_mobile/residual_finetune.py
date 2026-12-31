@@ -19,12 +19,15 @@ import torch
 import torch._dynamo  # noqa: F401  (must precede sb3 imports, see train_mujoco.py)
 
 import numpy as np
-from sb3_contrib import TQC
+from sb3_contrib import TQC, CrossQ
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.vec_env import SubprocVecEnv, VecEnvWrapper, VecNormalize
 
 from pickplace_rl_mobile.bc_finetune import PickPlaceEnvMuJoCo, _make_env, build_model, load_demos
+
+
+ALGOS = {'tqc': TQC, 'crossq': CrossQ}
 
 
 class ResidualVecEnv(VecEnvWrapper):
@@ -155,6 +158,8 @@ def main():
     p.add_argument('--seed-start', type=int, default=1000, help='first evaluation seed')
     p.add_argument('--resume', action='store_true',
                    help='continue from res_latest and res_replay in --save-dir')
+    p.add_argument('--algo', choices=['tqc', 'crossq'], default='tqc',
+                   help='residual learner, crossq drops the target networks and uses batch norm critics')  # noqa: E501
     p.add_argument('--n-envs', type=int, default=3)
     p.add_argument('--eval-every', type=int, default=5_000)
     p.add_argument('--eval-seeds', type=int, default=50,
@@ -191,13 +196,15 @@ def main():
     resuming = args.resume and os.path.exists(
         latest) and os.path.exists(replay)  # an empty buffer can't train
     if resuming:
-        model = TQC.load(latest, env=rvenv, device='cpu')
+        model = ALGOS[args.algo].load(latest, env=rvenv, device='cpu')
         model.load_replay_buffer(replay)
         print(f'resuming at {model.num_timesteps} steps', flush=True)
     else:
-        model = TQC('MlpPolicy', rvenv, learning_starts=args.learning_starts, batch_size=256, gradient_steps=1,  # noqa: E501
-                    buffer_size=max(args.steps, 100_000), ent_coef='auto_0.005', learning_rate=args.lr,  # noqa: E501
-                    device='cpu', verbose=0, policy_kwargs=dict(net_arch=[256, 256]))
+        extra = dict(ent_coef='auto_0.005') if args.algo == 'tqc' else dict(ent_coef='auto_0.1')
+        model = ALGOS[args.algo]('MlpPolicy', rvenv, learning_starts=args.learning_starts, batch_size=256,  # noqa: E501
+                                 gradient_steps=1, buffer_size=max(args.steps, 100_000),
+                                 learning_rate=args.lr, device='cpu', verbose=0,
+                                 policy_kwargs=dict(net_arch=[256, 256]), **extra)
     if not resuming:
         with torch.no_grad():  # start from "no correction": the residual head outputs ~0
             model.actor.mu.weight.mul_(0.01)

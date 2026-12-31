@@ -60,9 +60,9 @@ class VLAActionNode(Node):
 
         if MOVEIT_AVAILABLE:
             self._move_client = ActionClient(
-                self, MoveGroup, '/move_group', callback_group=self.cb_group
+                self, MoveGroup, '/move_action', callback_group=self.cb_group
             )
-            self.get_logger().info('MoveIt2 MoveGroup client created.')
+            self.get_logger().info('MoveIt2 MoveGroup client on /move_action.')
         else:
             self._move_client = None
             self.get_logger().warn('moveit_msgs not found — velocity fallback active.')

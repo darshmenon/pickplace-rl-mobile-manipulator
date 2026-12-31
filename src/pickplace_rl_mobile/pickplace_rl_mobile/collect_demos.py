@@ -14,6 +14,9 @@ episodes are kept.
 
 --pad-friction-range LOW HIGH draws one gripper pad friction scale per episode (log-uniform),
 so a clone sees more than the nominal pads. Off by default.
+
+--dart-from FILE replaces the isotropic noise by noise shaped like a learner's error (DART, see
+dart_noise.py), with the same total variance. Off by default; not run in the sim yet.
 """
 
 import argparse
@@ -23,6 +26,7 @@ import os
 
 import numpy as np
 
+from pickplace_rl_mobile.dart_noise import make_dart_noise
 from pickplace_rl_mobile.pickplace_env_base import add_success_rule_args
 
 _FIELDS = ('obs', 'act_clean', 'act_exec', 'rew', 'next_obs', 'done', 'ep')
@@ -43,20 +47,22 @@ def pad_scale(seed, scale_range):
 
 
 def _collect(args):
-    seeds, noise, cube_success, scale_range = args
+    seeds, noise, cube_success, scale_range, domain_rand, dart_from = args
     from pickplace_rl_mobile.pickplace_env_mujoco import PickPlaceEnvMuJoCo
     from pickplace_rl_mobile.robustness_sweep import scaled
     from pickplace_rl_mobile.wbc_baseline import WholeBodyController
 
     env = PickPlaceEnvMuJoCo(enable_assist=False, whole_body=True,
                              curriculum_stage=0, ee_site='pinch',
-                             cube_success=cube_success)
+                             cube_success=cube_success,
+                             enable_domain_randomization=domain_rand)
     ctrl = WholeBodyController(env, ee_site='pinch')
     out = {k: [] for k in _FIELDS}
     kept = tried = 0
     scales = []  # pad friction of the kept episodes
     for seed in seeds:
         rng = np.random.default_rng(seed)
+        dart = make_dart_noise(dart_from, noise, seed) if dart_from else None
         obs, _ = env.reset(seed=int(seed))
         ctrl.reset()
         ep = {k: [] for k in _FIELDS}
@@ -68,8 +74,11 @@ def _collect(args):
                 clean = ctrl.act()
                 execd = clean.copy()
                 # noise on arm + base only; the gripper command stays decisive
-                execd[:6] += rng.normal(0, noise, 6)
-                execd[7:] += rng.normal(0, 5 * noise, 2)
+                if dart is None:
+                    execd[:6] += rng.normal(0, noise, 6)
+                    execd[7:] += rng.normal(0, 5 * noise, 2)
+                else:
+                    execd += dart.sample()
                 execd = np.clip(execd, -1, 1).astype(np.float32)
                 nxt, r, term, trunc, info = env.step(execd)
                 ep['obs'].append(obs)
@@ -101,12 +110,19 @@ def main():
     add_success_rule_args(p)
     p.add_argument('--pad-friction-range', type=float, nargs=2, metavar=('LOW', 'HIGH'),
                    default=None, help='scale the pad friction per episode (default off)')
+    p.add_argument('--domain-rand', action='store_true',
+                   help='randomise friction, mass and start pose in the env (as bc_finetune does)')
+    p.add_argument('--dart-from', default=None, metavar='FILE',
+                   help='.npy covariance or .npz (expert, learner actions) to shape the noise')
     args = p.parse_args()
+    if args.dart_from:
+        make_dart_noise(args.dart_from, args.noise, 0)  # refuse a bad file before workers
     pad_scale(args.seed, args.pad_friction_range)  # refuse a bad range before starting workers
 
     seeds = np.arange(args.seed, args.seed + args.episodes)
     parts = np.array_split(seeds, args.workers)
-    chunks = [(c, args.noise, args.cube_success, args.pad_friction_range)
+    chunks = [(c, args.noise, args.cube_success, args.pad_friction_range, args.domain_rand,
+              args.dart_from)
               for c in parts if len(c)]
     with mp.get_context('spawn').Pool(len(chunks)) as pool:
         results = pool.map(_collect, chunks)

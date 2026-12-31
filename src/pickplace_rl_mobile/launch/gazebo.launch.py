@@ -231,6 +231,15 @@ def generate_launch_description():
         actions=[jsb_spawner, arm_spawner, gripper_spawner]
     )
 
+    # Nav2 publishes /cmd_vel. Small yaw commands sit under the VelocityControl
+    # deadband, so cmd_vel_boost republishes a plant command the chassis tracks.
+    cmd_vel_boost = Node(
+        package='pickplace_rl_mobile',
+        executable='cmd_vel_boost',
+        name='cmd_vel_boost',
+        output='screen',
+    )
+
     bridge = Node(
         package='ros_gz_bridge',
         executable='parameter_bridge',
@@ -261,7 +270,7 @@ def generate_launch_description():
             # World dynamic poses — all models including pickup_object
             '/world/pickplace_world/dynamic_pose/info@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V',
         ],
-        remappings=camera_remaps,
+        remappings=[('/cmd_vel', '/cmd_vel_plant'), *camera_remaps],
         output='screen'
     )
 
@@ -286,5 +295,6 @@ def generate_launch_description():
         robot_state_publisher,
         spawn_robot,
         spawners,
+        cmd_vel_boost,
         bridge,
     ])

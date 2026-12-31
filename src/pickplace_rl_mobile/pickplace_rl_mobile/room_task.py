@@ -41,6 +41,7 @@ SPILL_DEG = 20.0
 REACH = 0.44
 TUCK_REACH = 0.24
 CARRY_Z = 0.30
+GLASS_TUCK_VMAX = 0.3  # joint speed cap while the glass is tucked in, rad/s
 
 # MuJoCo box sizes are half-extents. Full sizes match the room SDF.
 ROOM_WALLS = (
@@ -265,7 +266,7 @@ class Recorder:
         self.renderer.close()
 
 
-def move_object(env, ctrl, goal, grip, track_object=True, max_steps=300, tol=0.008):
+def move_object(env, ctrl, goal, grip, track_object=True, max_steps=300, tol=0.008, vmax=0.3):
     """Move the arm with the base still until the object (or the pinch point) is at goal."""
     for _ in range(max_steps):
         pinch = env.data.site_xpos[ctrl.pinch_id]
@@ -276,7 +277,7 @@ def move_object(env, ctrl, goal, grip, track_object=True, max_steps=300, tol=0.0
         qd = ctrl._solve(np.clip(err, -0.08, 0.08), np.array([0.0, 0.0, -1.0]),
                          base_locked=True, posture_gain=0.0)
         qd[6:] = 0.0
-        vel = np.clip(ctrl._to_action(qd, grip, 4)[:6] * 2.5, -0.3, 0.3)
+        vel = np.clip(ctrl._to_action(qd, grip, 4)[:6] * 2.5, -vmax, vmax)
         env._drive_arm(env.joint_positions[:6] + vel * 0.2, 0.2)
         env._drive_gripper(0.8 if grip > 0 else 0.0)
         env._drive_base(0.0, 0.0)
@@ -337,7 +338,8 @@ def run_glass(env, ctrl, seed=0, log=lambda line: None):
 
     x, y, yaw = env.base_pose
     tuck = (x + TUCK_REACH * math.cos(yaw), y + TUCK_REACH * math.sin(yaw), CARRY_Z)
-    move_object(env, ctrl, tuck, 1.0, track_object=False, tol=0.02)
+    move_object(env, ctrl, tuck, 1.0, track_object=False, tol=0.02,
+                vmax=GLASS_TUCK_VMAX)
     if not held():
         return result('tuck')
 

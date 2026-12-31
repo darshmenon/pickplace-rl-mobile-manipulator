@@ -47,6 +47,9 @@ def _task(context, *args, **kwargs):
             'yaw_tol': 0.10,
             'frame_id': 'map',
             'base_frame': 'base_link',
+            'approach_mode': LaunchConfiguration('approach_mode').perform(context),
+            'odom_pick_x': float(LaunchConfiguration('odom_pick_x').perform(context)),
+            'odom_return_x': float(LaunchConfiguration('odom_return_x').perform(context)),
         }],
     )]
 
@@ -72,10 +75,20 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'moveit', default_value='true',
             description='Also start move_group (octomap + /apply_planning_scene)'),
-        DeclareLaunchArgument('pick_x', default_value='-0.15'),
+        # With online slam here, map≈odom≈world: spawn is map -0.8, WBC park is map 0.
+        DeclareLaunchArgument('pick_x', default_value='0.0'),
         DeclareLaunchArgument('pick_y', default_value='0.0'),
-        DeclareLaunchArgument('return_x', default_value='0.0'),
+        DeclareLaunchArgument('return_x', default_value='-0.8'),
         DeclareLaunchArgument('return_y', default_value='0.0'),
+        DeclareLaunchArgument(
+            'approach_mode', default_value='nav2',
+            description='nav2 | odom (drive_to on /cmd_vel when Nav2 is too slow)'),
+        DeclareLaunchArgument(
+            'odom_pick_x', default_value='0.0',
+            description='odom x for approach_mode:=odom pick park'),
+        DeclareLaunchArgument(
+            'odom_return_x', default_value='-0.8',
+            description='odom x for approach_mode:=odom return'),
     ]
     fastdds_xml = os.path.join(pkg, 'config', 'fastdds_no_shm.xml')
     if not os.environ.get('FASTRTPS_DEFAULT_PROFILES_FILE') and os.path.isfile(fastdds_xml):

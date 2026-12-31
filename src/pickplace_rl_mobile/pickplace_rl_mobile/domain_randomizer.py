@@ -24,6 +24,13 @@ class RandomizationConfig:
     obj_x_range: Tuple[float, float] = (0.4, 0.8)
     obj_y_range: Tuple[float, float] = (-0.3, 0.3)
     obj_z_base: float = 0.055
+    # opt-in: redraw the cube position until it is within reach_max_xy of the base start. In the
+    # MuJoCo scene the chassis starts at the platform edge and cannot advance, and the arm reaches
+    # about 0.52 to 0.56 m, so about a fifth of the default draws are out of reach
+    # (docs/unreachable_placements.md). Off keeps the draws, and the random stream, unchanged.
+    reachable_only: bool = False
+    reach_max_xy: float = 0.56
+    reach_base_xy: Tuple[float, float] = (0.124, 0.0)
 
     # Object size randomization (scale factor)
     obj_size_range: Tuple[float, float] = (0.8, 1.3)  # 80%-130% of nominal
@@ -223,6 +230,13 @@ class DomainRandomizer:
         if cfg.randomize_object_pos:
             x = self.rng.uniform(*cfg.obj_x_range)
             y = self.rng.uniform(*cfg.obj_y_range)
+            if cfg.reachable_only:
+                bx, by = cfg.reach_base_xy
+                for _ in range(1000):  # redraw, the first draw above is kept when it is in reach
+                    if np.hypot(x - bx, y - by) <= cfg.reach_max_xy:
+                        break
+                    x = self.rng.uniform(*cfg.obj_x_range)
+                    y = self.rng.uniform(*cfg.obj_y_range)
             z = cfg.obj_z_base
         else:
             x, y, z = 0.6, 0.0, cfg.obj_z_base
